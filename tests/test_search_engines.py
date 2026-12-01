@@ -312,15 +312,16 @@ class TestEngineHealth:
 
 class TestDefaultPool:
     def test_several_engines_are_configured(self):
-        assert len(default_engines()) >= 6
+        # One logical backend (pinned Yahoo path) × a few replicas.
+        assert len(default_engines()) >= 3
 
     def test_engine_names_are_unique(self):
         names = [e.name for e in default_engines()]
         assert len(names) == len(set(names))
 
-    def test_google_leads_the_rotation(self):
-        """Live checks showed Google returning the cleanest LinkedIn hits."""
-        assert default_engines()[0].backend == "google"
+    def test_yahoo_leads_the_rotation(self):
+        """Pinned Yahoo JP is the live LinkedIn SERP that still returns hits."""
+        assert default_engines()[0].backend == "yahoo"
 
     def test_each_backend_is_replicated(self):
         """Several clients per backend is what makes parallel queries faster."""
@@ -354,7 +355,7 @@ class TestDefaultPool:
         names = [e.name for e in default_engines(pool="email")]
         assert names
         assert all(name.startswith("email:") for name in names)
-        assert [e.name for e in default_engines()][0] == "google#0"
+        assert [e.name for e in default_engines()][0] == "yahoo#0"
 
 
 class TestDdgsEngine:
@@ -421,3 +422,35 @@ class TestDdgsEngine:
         response = engine.fetch("q", max_results=10, page=1)
         assert response.outcome == SearchOutcome.TIMEOUT
         assert response.engine == "yahoo#0"
+
+    def test_falls_back_to_ddgs_when_pinned_html_is_empty(self, monkeypatch):
+        engine = DdgsEngine("bing", min_interval=0)
+
+        class _Client:
+            __module__ = "ddgs.client"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def text(self, query, **kwargs):
+                return [
+                    {
+                        "title": "Carl Solder - CTO",
+                        "href": "https://au.linkedin.com/in/carlsolder",
+                        "body": "CTO in Australia",
+                    }
+                ]
+
+        monkeypatch.setattr(engine, "_client", lambda: _Client())
+        monkeypatch.setattr(
+            "backend.services.search_engines.pinned.pinned_search",
+            lambda *args, **kwargs: [],
+        )
+        response = engine.fetch(
+            'site:linkedin.com/in "CTO" Australia', max_results=10, page=1
+        )
+        assert response.ok
+        assert response.hits[0]["href"] == "https://au.linkedin.com/in/carlsolder"

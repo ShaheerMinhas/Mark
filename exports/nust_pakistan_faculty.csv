@@ -1,0 +1,52 @@
+name,email,phone,work_designation,company_name,location,linkedin_url,relevance_score,email_status
+Touqeer Ahmed,touqeer.ahmed@asu.edu.om,051-90856101,Dean and Principal ASAB,NUST Islamabad,,https://www.linkedin.com/in/touqeer-ahmed-86a89728,0.7,found
+Salman Atif,salmanatif@gmail.com,,Associate Professor,NUST,,https://www.linkedin.com/in/salman-atif-9b2751120,0.66,found
+Ayesha Jadoon,ayesha_jadoon@outlook.com,,Assistant Professor,,,https://www.linkedin.com/in/ayesha-jadoon-179b35316,0.4,found
+Shakeel Ahmed,shakeelpolymers@gmail.com,,,,Brantford,https://www.linkedin.com/in/shakeel-ahmed-27b428113,0.4,found
+Ihsan Ullah,ihsanullahkhalil@ceme.nust.edu.pk,,Associate Professor,,,https://www.linkedin.com/in/ihsan-ullah-5572b3232,0.37,found
+Dr Javaid Iqbal,,1610077641,Professor,NUST SMME,,https://www.linkedin.com/in/dr-javaid-iqbal-62228744,0.68,not_found
+Babar Sultan,,2205710520,,Fpga,Cambridge,https://www.linkedin.com/in/engr-sultan-pak,0.6,not_found
+Dr ALI Hassan,,1782407809,Professor,,Rawalpindi,https://www.linkedin.com/in/dr-ali-hassan-bb288425b,0.46,not_found
+Sajjad Ahmad,,,Assistant Professor,Institute of Space,,https://www.linkedin.com/in/sajjad-ahmad-a736731ab,0.75,not_found
+Muhammad Hussain,,,Assistant Professor of Mathematics,NUST,,https://www.linkedin.com/in/muhammad-hussain-ba6556204,0.73,not_found
+Adnan Iftikhar,,,Tenured Associate Professor,COMSATS,,https://www.linkedin.com/in/adnan-iftikhar-14725984,0.72,not_found
+Muhammad Asif Khan,,,Assistant Professor,National,Cambridge,https://www.linkedin.com/in/muhammad-asif-khan-5a326613b,0.7,not_found
+Meraj Mustafa Hashmi,,,Tenured Professor,NUST,,https://www.linkedin.com/in/meraj-mustafa-hashmi-76125127,0.66,not_found
+Junaid Younas,,,,Assistant Professor,,https://www.linkedin.com/in/jyounas,0.65,not_found
+Amir Hamza,,,Tenured Associate Professor,National,,https://www.linkedin.com/in/amir-hamza-6bb02435,0.64,not_found
+Attiq Ahmad,,,Associate Professor,NUST,Islamabad,https://www.linkedin.com/in/attiqahmad,0.64,not_found
+Muhammad Latif Anjum,,,Ph.D. - Associate Professor,NUST,Islamabad,https://www.linkedin.com/in/muhammad-latif-anjum-ph-d-187656b,0.64,not_found
+Ammar Mushtaq,,,Manager,Computational Scientist,,https://www.linkedin.com/in/ammar-mushtaq-7580a226,0.64,not_found
+Ali Paracha,,,Associate Professor of Physics,National,,https://www.linkedin.com/in/ali-paracha-b437b852,0.62,not_found
+Asad W. Malik,,,Assistant Research Professor,NSPARC,,https://www.linkedin.com/in/asadwaqarmalik,0.62,not_found
+Tariq Muhammad,,,"Associate Professor of Practice, NUST; CEO",NUST SMME,,https://www.linkedin.com/in/tariq-muhammad-87a3116,0.62,not_found
+Syed Atif Iqrar,,,,NUST SMME,,https://www.linkedin.com/in/syedatifiqrar,0.54,not_found
+Mehwish Naseer,,,Assistant Professor,,,https://www.linkedin.com/in/mehwish-naseer-3849b2272,0.49,not_found
+Dr Aqueel Shah,,,Professor,,Pittsburgh,https://www.linkedin.com/in/dr-aqueel-shah-b2089751,0.49,not_found
+Shahrukh Agha,,,Assistant Professor,,,https://www.linkedin.com/in/shahrukh-agha-3b86ab1a,0.49,not_found
+Saifullah Khalid,,,Assistant Professor,,,https://www.linkedin.com/in/sukhalid,0.48,not_found
+Dr-Banat Gul,,,Associate Professor,,Islamabad,https://www.linkedin.com/in/dr-banat-gul-84612792,0.48,not_found
+Alvina Gul,,,Associate Professor,,Islamabad,https://www.linkedin.com/in/alvina-gul-54668b125,0.48,not_found
+Irum Naqvi,,,Assistant Professor,,,https://www.linkedin.com/in/irum-naqvi-b31508223,0.48,not_found
+Nduduzo Phuthi,,,Associate Professor,NUST,Zimbabwe,https://www.linkedin.com/in/nduduzo-phuthi-b71a6864,0.47,not_found
+Arif Wahla,,,Associate Professor,,Cambridge,https://www.linkedin.com/in/arif-wahla-16ba4a58,0.46,not_found
+Jameel Malik,,,Associate Professor,,,https://www.linkedin.com/in/jameel-malik-48379651,0.46,not_found
+Cyphanah Arshad Khan,,,Urban Designer & Planner,Fulbright,Pittsburgh,https://www.linkedin.com/in/cyphanah-arshad-khan-6ab930243,0.43,not_found
+Salman Ghafoor,,,Tenured Professor,,,https://www.linkedin.com/in/salman-ghafoor-2a89a762,0.42,not_found
+Juvaria Tariq,,,Assistant Professor,,,https://www.linkedin.com/in/juvaria-tariq-0a2730324,0.4,not_found
+Rehan Zahid,,,Associate Professor,,,https://www.linkedin.com/in/rehan-zahid-51408a66,0.4,not_found
+Hammad Gilani,,,Associate Professor,,,https://www.linkedin.com/in/hammad-gilani-7273b9a,0.4,not_found
+Fayaz Ali,,,Associate Professor,,,https://www.linkedin.com/in/fayaz-ali-306ba873,0.4,not_found
+Misbah Rani,,,Lecturer,,,https://www.linkedin.com/in/misbah-rani-7b380a165,0.4,not_found
+Nida Karim,,,Lecturer,,,https://www.linkedin.com/in/nida-karim-6487b01ba,0.4,not_found
+Khurram Kamal,,,Professor,,,https://www.linkedin.com/in/khurram-kamal-2925748,0.4,not_found
+Usman Khan,,,Visiting Professor,,,https://www.linkedin.com/in/usman-khan-b1681aa8,0.4,not_found
+Dr Dilawar Khan,,,Associate Professor,,,https://www.linkedin.com/in/dr-dilawar-khan-45439b343,0.38,not_found
+Dr SAEEDA BATOOL,,,,,,https://www.linkedin.com/in/dr-saeeda-batool-89444416a,0.38,not_found
+TASEER ABBAS,,,Associate Professor,NUST,,https://www.linkedin.com/in/taseer-abbas-6315ab151,0.37,not_found
+Manzar Sohail,,,,,,https://www.linkedin.com/in/manzar-sohail-00679565,0.32,not_found
+Usman Khan,,,,,,https://www.linkedin.com/in/usman-khan-phd-anthropology-747272a5,0.31,not_found
+Zulfiqar Ali,,,,,,https://www.linkedin.com/in/zulfiqar-ali-aa580883,0.3,not_found
+Maham Bukhari,,,,,,https://www.linkedin.com/in/maham-bukhari-181289244,0.3,not_found
+Haider Ali,,,,,,https://www.linkedin.com/in/haideraliphd,0.3,not_found
+Muhammad Bilal,,,Research Fellow,,,https://www.linkedin.com/in/muhammad-bilal-3b102821,0.3,not_found

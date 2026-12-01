@@ -1,9 +1,9 @@
 """The individual public search engines.
 
-The live client does not call ``ddgs`` or ``primp``. It fetches
-``html.duckduckgo.com`` and, only when that page has no results,
-``search.yahoo.co.jp``, both through the pinned address check. A test can still
-pass a fake client whose ``text`` method returns hits. Result pages are not opened.
+Live discovery tries the pinned HTML path first (DuckDuckGo HTML / Yahoo JP),
+then falls back to the ``ddgs`` library backends that still return LinkedIn
+hits when those HTML endpoints are challenged or blocked. A test can still
+pass a fake client whose ``text`` method returns hits.
 
 Each engine owns its own throttle, which is what makes a rotation faster than a
 single engine: one shared delay serialised every query behind it.
@@ -25,15 +25,14 @@ from backend.services.search_engines.base import (
 
 REQUEST_TIMEOUT = 15.0
 
-#: Backends verified to return usable results for ``site:linkedin.com/in``
-#: queries. ``brave``, ``mojeek`` and ``startpage`` are supported by the library
-#: but returned nothing for this query shape, so they are not in the rotation by
-#: default; set MARK_SEARCH_ENGINES to try them.
+#: Backends verified live for ``site:linkedin.com/in`` via the ``ddgs`` library
+#: after Yahoo JP HTML started answering with an unavailable page and DuckDuckGo
+#: HTML with a bot challenge. Raise MARK_SEARCH_ENGINES to widen.
 DEFAULT_BACKENDS: tuple[tuple[str, float], ...] = (
     # (backend, minimum seconds between calls to that backend)
-    ("google", 2.0),
-    ("duckduckgo", 1.8),
-    ("yahoo", 2.0),
+    ("yahoo", 1.5),
+    ("bing", 1.5),
+    ("yandex", 2.0),
 )
 
 #: Phrases these backends use for a genuine zero-result answer, which the library
@@ -75,13 +74,7 @@ class DdgsEngine:
         except TypeError:  # pragma: no cover - older library signature
             return DDGS()
 
-    def _query(self, client: Any, query: str, max_results: int, page: int) -> list[dict]:
-        is_real_ddgs = type(client).__module__.startswith(("ddgs", "duckduckgo_search"))
-        if is_real_ddgs:
-            from backend.services.search_engines.pinned import pinned_search
-
-            return pinned_search(query, max_results=max_results, page=page)
-
+    def _ddgs_text(self, client: Any, query: str, max_results: int, page: int) -> list[dict]:
         attempts = (
             {"backend": self.backend, "max_results": max_results, "page": page},
             {"backend": self.backend, "max_results": max_results},
@@ -101,6 +94,24 @@ class DdgsEngine:
         if last is not None and not raw:
             raise last
         return raw
+
+    def _query(self, client: Any, query: str, max_results: int, page: int) -> list[dict]:
+        is_real_ddgs = type(client).__module__.startswith(("ddgs", "duckduckgo_search"))
+        if is_real_ddgs:
+            from backend.services.search_engines.pinned import pinned_search
+
+            # Prefer the pinned HTML path when it still works; otherwise the
+            # library backends (yahoo/bing/yandex) keep LinkedIn discovery alive
+            # after Yahoo JP / DDG HTML are challenged or blocked.
+            try:
+                pinned = pinned_search(query, max_results=max_results, page=page)
+            except Exception:
+                pinned = []
+            if pinned:
+                return pinned
+            return self._ddgs_text(client, query, max_results, page)
+
+        return self._ddgs_text(client, query, max_results, page)
 
     def fetch(self, query: str, *, max_results: int, page: int) -> SearchResponse:
         started = time.monotonic()
@@ -163,11 +174,12 @@ def default_engines(*, pool: str = "") -> list[DdgsEngine]:
     ``pool`` namespaces health and pacing so email lookups can run on their own
     clients instead of sharing discovery's throttle slots.
     """
-    raw = os.getenv("MARK_ENGINE_REPLICAS", "3")
+    # Two replicas per backend keeps parallelism without stampeding one host.
+    raw = os.getenv("MARK_ENGINE_REPLICAS", "2")
     try:
-        replicas = max(1, min(8, int(raw)))
+        replicas = max(1, min(4, int(raw)))
     except ValueError:
-        replicas = 3
+        replicas = 2
     engines: list[DdgsEngine] = []
     for backend, interval in _configured_backends():
         for replica in range(replicas):
