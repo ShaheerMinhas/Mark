@@ -44,8 +44,20 @@ def serve_cached_people(db: Session, job: SearchJob) -> CacheCoverage:
     query.customer_key = customer_key_for(job)
     query.max_recipients = int(ensure_policy(db).max_customers or 3)
     query.serve_name_only = bool(ensure_settings(db).serve_name_only)
-    query.page_size = min(100, requested)
-    matched, rows = match_people(db, query)
+    matched = 0
+    rows: list = []
+    page = 1
+    while len(rows) < requested and page <= 20:
+        query.page = page
+        query.page_size = min(100, requested)
+        total, batch = match_people(db, query)
+        matched = total
+        if not batch:
+            break
+        rows.extend(batch)
+        if len(batch) < query.page_size or len(rows) >= total:
+            break
+        page += 1
     existing = {
         key
         for (key,) in db.query(LeadRecord.identity_key)

@@ -20,6 +20,7 @@ class CacheQuery:
     seniorities: list[str] = field(default_factory=list)
     functions: list[str] = field(default_factory=list)
     titles: list[str] = field(default_factory=list)
+    cities: list[str] = field(default_factory=list)
     domain: str | None = None
     technologies: list[str] = field(default_factory=list)
     email_statuses: list[str] = field(default_factory=list)
@@ -36,8 +37,20 @@ def _filtered(db: Session, query: CacheQuery):
     from backend.services.discovery_engine.suppression import suppressed_people_filter
 
     q = suppressed_people_filter(db, db.query(GlobalPerson).filter(GlobalPerson.archived_at.is_(None)))
+    place_clauses = []
     if query.country_codes:
-        q = q.filter(GlobalPerson.country_code.in_(query.country_codes))
+        place_clauses.append(GlobalPerson.country_code.in_(list(query.country_codes)))
+    for city in query.cities:
+        token = (city or "").strip()
+        if token:
+            like = f"%{token}%"
+            place_clauses.append(GlobalPerson.city.ilike(like))
+            place_clauses.append(GlobalPerson.region.ilike(like))
+    if place_clauses:
+        cond = place_clauses[0]
+        for extra in place_clauses[1:]:
+            cond = cond | extra
+        q = q.filter(cond)
     if query.industries:
         q = q.filter(GlobalPerson.industry.in_(query.industries))
     if query.seniorities:
@@ -109,27 +122,53 @@ def match_people(db: Session, query: CacheQuery) -> tuple[int, list[GlobalPerson
     return int(total), rows
 
 
+def _places(raw: object) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, (list, tuple)):
+        out: list[str] = []
+        for item in raw:
+            out.extend(_places(item))
+        return out
+    return [part.strip() for part in str(raw).replace(";", ",").split(",") if part.strip()]
+
+
 def query_from_search_filters(filters: dict) -> CacheQuery:
     """Map a customer search onto cache fields. Unmapped places do not match a guessed country."""
     filters = filters or {}
+    from backend.services.discovery.queries import expand_roles, region_countries, region_key
+
     codes: list[str] = []
+    cities: list[str] = []
     for raw in (filters.get("country"), filters.get("location"), filters.get("company_location")):
-        if not raw:
-            continue
-        code = country_code(str(raw))
-        if code and code not in codes:
-            codes.append(code)
+        for part in _places(raw):
+            if region_key(part):
+                for country in region_countries(part):
+                    code = country_code(country)
+                    if code and code not in codes:
+                        codes.append(code)
+                continue
+            code = country_code(part)
+            if code and code not in codes:
+                codes.append(code)
+                continue
+            if part not in cities:
+                cities.append(part)
     titles = []
-    for title in filters.get("job_titles") or []:
-        text = normalize_technology(str(title))
-        if text:
-            titles.append(text)
+    seen_titles: set[str] = set()
+    for title in list(filters.get("job_titles") or []):
+        for variant in [str(title), *expand_roles(str(title))]:
+            text = normalize_technology(variant)
+            if text and text not in seen_titles:
+                seen_titles.add(text)
+                titles.append(text)
     industry = (filters.get("industry") or "").strip()
     domain = normalize_domain(filters.get("company") or "")
     return CacheQuery(
         country_codes=codes,
         industries=[industry] if industry else [],
         titles=titles,
+        cities=cities,
         domain=domain,
         page=1,
         page_size=100,

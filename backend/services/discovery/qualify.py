@@ -18,9 +18,9 @@ from backend.lead_finder import (
     _activity_status,
     _as_list,
     _business_associated,
-    _hit_matches_location,
     _query_job_titles,
     location_conflicts,
+    person_location_matches,
     _hit_matches_terms,
     _hit_matches_titles,
     _has_marketing_cue,
@@ -138,22 +138,6 @@ class Criteria:
         )
 
 
-def _mentions_nearby_place(places: Sequence[str], *texts: str) -> bool:
-    """True when any expanded city for the requested country appears in the text.
-
-    A profile in Gothenburg satisfies a search for Sweden; the base location
-    matcher only compares against the country string the user typed.
-    """
-    if not places:
-        return False
-    haystack = " ".join(t for t in texts if t).lower()
-    if not haystack:
-        return False
-    return any(
-        re.search(rf"\b{re.escape(place.lower())}\b", haystack) for place in places
-    )
-
-
 def _mentions_requested_company(companies: Sequence[str], *texts: str) -> bool:
     """True when any named employer (or alias) appears in the candidate text."""
     if not companies:
@@ -214,21 +198,19 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     matched["sector"] = _matches_sector(
         criteria.sector_terms, name=person, company=company, role=role, body=body
     )
-    matched["location"] = _hit_matches_location(
-        haystack_title,
-        body,
-        candidate.location or "",
-        location=criteria.location,
-        prompt=criteria.prompt,
-        company=company,
-    ) or _mentions_nearby_place(
-        criteria.nearby_places, candidate.location or "", haystack_title, body
-    )
-    if location_conflicts(
-        f"{haystack_title} {body} {candidate.location or ''} {company}",
+    # A filled-in location has to be the place asked for. A surname or a school
+    # ("Dan Berlin", "HEC Paris") does not count, and a different city is rejected.
+    # An empty location is a penalty, not a match: many snippets never state a city.
+    field = (candidate.location or "").strip()
+    matched["location"] = bool(field) and person_location_matches(
+        field,
         criteria.location,
         criteria.prompt,
-    ):
+    )
+    place_requested = bool((criteria.location or "").strip()) or criteria.wants_us
+    if field and place_requested and not matched["location"]:
+        return False, RejectionReason.LOCATION_MISMATCH, matched
+    if location_conflicts(field, criteria.location, criteria.prompt):
         return False, RejectionReason.LOCATION_MISMATCH, matched
     matched["company_match"] = (
         _mentions_requested_company(

@@ -27,7 +27,13 @@ def customer_key_for(job: SearchJob) -> str:
     return f"user:{int(job.owner_id)}"
 
 
-def canonical_key_for(*, profile_url: str = "", name: str = "", domain: str = "") -> str | None:
+def canonical_key_for(
+    *,
+    profile_url: str = "",
+    name: str = "",
+    domain: str = "",
+    company: str = "",
+) -> str | None:
     profile = normalize_linkedin_url(profile_url or "")
     if profile:
         return f"profile:{profile}"
@@ -35,6 +41,12 @@ def canonical_key_for(*, profile_url: str = "", name: str = "", domain: str = ""
     folded_domain = (domain or "").strip().lower()
     if folded_name and folded_domain and " " in folded_name:
         return f"name_domain:{folded_name}|{folded_domain}"
+    from backend.services.identity import normalize_company, normalize_name
+
+    person = normalize_name(name or "")
+    employer = normalize_company(company or "")
+    if person and employer and " " in person:
+        return f"name_company:{person}|{employer}"
     return None
 
 

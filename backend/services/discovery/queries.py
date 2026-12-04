@@ -192,6 +192,118 @@ COUNTRY_CITIES: dict[str, tuple[str, ...]] = {
     "nigeria": ("Lagos", "Abuja"),
     "kenya": ("Nairobi", "Mombasa"),
     "egypt": ("Cairo", "Alexandria"),
+    "luxembourg": ("Luxembourg",),
+}
+
+#: A region fans out across countries, then those countries' business cities.
+#: Round-robin so a Europe search is not only the first country's capital.
+REGIONS: dict[str, tuple[str, ...]] = {
+    "europe": (
+        "united kingdom",
+        "ireland",
+        "france",
+        "germany",
+        "netherlands",
+        "belgium",
+        "luxembourg",
+        "spain",
+        "portugal",
+        "italy",
+        "switzerland",
+        "austria",
+        "sweden",
+        "norway",
+        "denmark",
+        "finland",
+        "poland",
+        "czechia",
+        "romania",
+        "hungary",
+        "greece",
+    ),
+    "nordics": ("sweden", "norway", "denmark", "finland", "iceland"),
+    "scandinavia": ("sweden", "norway", "denmark"),
+    "dach": ("germany", "austria", "switzerland"),
+    "benelux": ("belgium", "netherlands", "luxembourg"),
+    "western europe": (
+        "united kingdom",
+        "ireland",
+        "france",
+        "germany",
+        "netherlands",
+        "belgium",
+        "luxembourg",
+        "switzerland",
+        "austria",
+    ),
+    "southern europe": ("spain", "portugal", "italy", "greece"),
+}
+
+_REGION_ALIASES = {
+    "eu": "europe",
+    "european": "europe",
+    "europe": "europe",
+    "nordic": "nordics",
+    "nordics": "nordics",
+    "nordic region": "nordics",
+    "scandinavia": "scandinavia",
+    "scandinavian": "scandinavia",
+    "dach": "dach",
+    "benelux": "benelux",
+    "western europe": "western europe",
+    "southern europe": "southern europe",
+}
+
+#: Language and synonym forms for roles people actually list. Suffix expansion
+#: ("Life Manager") does not find a coach in another language.
+ROLE_FAMILIES: dict[str, tuple[str, ...]] = {
+    "coach": (
+        "Coach",
+        "Life Coach",
+        "Career Coach",
+        "Executive Coach",
+        "Business Coach",
+        "Mindset Coach",
+        "Confidence Coach",
+        "Leadership Coach",
+        "Lebensberater",
+        "Coach de vie",
+        "Coach de carrière",
+        "Coach professionnel",
+        "Coach ejecutivo",
+        "Loopbaancoach",
+        "Coach di vita",
+        "Life Coaching",
+    ),
+    "cto": (
+        "CTO",
+        "Chief Technology Officer",
+        "Chief Technical Officer",
+        "VP Engineering",
+        "Head of Engineering",
+    ),
+    "cio": (
+        "CIO",
+        "Chief Information Officer",
+        "Head of IT",
+        "IT Director",
+        "Director of IT",
+    ),
+    "it director": (
+        "IT Director",
+        "Director of IT",
+        "Head of IT",
+        "IT-Leiter",
+        "Directeur informatique",
+        "CIO",
+    ),
+    "head of it": (
+        "Head of IT",
+        "IT Director",
+        "Director of IT",
+        "IT-Leiter",
+        "CIO",
+    ),
 }
 
 #: When the user names no geography, fan out across major business markets so a
@@ -286,15 +398,96 @@ def _resolve_country(term: str, prompt: str = "") -> str:
     return ""
 
 
+def _place_key(term: str) -> str:
+    return re.sub(r"\s+", " ", (term or "").strip().lower()).strip(" ,.")
+
+
+def region_key(term: str) -> str:
+    """Return a REGIONS key when ``term`` itself names a region, else ""."""
+    key = _place_key(term)
+    if not key:
+        return ""
+    if key in REGIONS:
+        return key
+    return _REGION_ALIASES.get(key, "")
+
+
+def region_countries(term: str) -> list[str]:
+    """Country names covered by a region, or [] when ``term`` is not a region."""
+    region = region_key(term)
+    if not region:
+        return []
+    return [country.title() if country != "united kingdom" else "United Kingdom" for country in REGIONS[region]]
+
+
+def _cities_for_region(region: str, *, exclude: str = "") -> list[str]:
+    """Round-robin cities so one country does not consume the whole plan."""
+    columns = [list(COUNTRY_CITIES.get(country, ())) for country in REGIONS.get(region, ())]
+    out: list[str] = []
+    seen: set[str] = set()
+    skip = _place_key(exclude)
+    depth = max((len(column) for column in columns), default=0)
+    for index in range(depth):
+        for column in columns:
+            if index >= len(column):
+                continue
+            city = column[index]
+            key = city.lower()
+            if not key or key == skip or key in seen:
+                continue
+            seen.add(key)
+            out.append(city)
+            if len(out) >= 48:
+                return out
+    return out
+
+
+def _region_in_text(text: str) -> str:
+    blob = _place_key(text)
+    if not blob:
+        return ""
+    for alias, region in sorted(_REGION_ALIASES.items(), key=lambda item: len(item[0]), reverse=True):
+        if re.search(rf"\b{re.escape(alias)}\b", blob):
+            return region
+    return ""
+
+
 def expand_geography(term: str, prompt: str = "") -> list[str]:
-    """Major cities/states for a country-level location, or [] when unknown."""
-    key = re.sub(r"\s+", " ", (term or "").strip().lower()).strip(" ,.")
+    """Cities for a country or a region, or [] when the place is unknown.
+
+    A region named in the prompt is used only when ``term`` is empty, so a
+    Stockholm search is not replaced by every European city.
+    """
+    key = _place_key(term)
+    region = region_key(term)
+    if not region and not key:
+        region = _region_in_text(prompt)
+    if region:
+        return _cities_for_region(region, exclude=key)
     country = _resolve_country(term, prompt)
     if not country:
         return []
     cities = COUNTRY_CITIES.get(country, ())
     # Drop the place the user already asked for.
     return [city for city in cities if city.lower() != key]
+
+
+def expand_roles(title: str) -> list[str]:
+    """Language and synonym forms for a role, not mechanical suffix variants."""
+    key = re.sub(r"\s+", " ", (title or "").strip().lower())
+    if not key:
+        return []
+    if key in ROLE_FAMILIES:
+        family = ROLE_FAMILIES[key]
+    elif "coach" in key:
+        family = ROLE_FAMILIES["coach"]
+    else:
+        family = ()
+        for known, variants in ROLE_FAMILIES.items():
+            if known in key or key in known:
+                family = variants
+                break
+    return [item for item in family if item.lower() != key]
 
 
 #: Named employers (esp. universities) that LinkedIn indexes under several strings.
@@ -544,10 +737,12 @@ def build_query_plan(
     # ``United States`` tokens — otherwise "United States of America" never
     # fans out into California / Texas / Austin the way Sweden → Stockholm does.
     sectors = _extend_unique(sectors, expand_industry(primary_sector or industry))
-    locations = _extend_unique(
-        locations,
-        expand_geography(location or primary_location, prompt),
-    )
+    # Each place is expanded on its own: "London, Berlin" stays two cities, and
+    # "Europe" becomes a round-robin of European cities. A region named only in
+    # the prompt is picked up when the location field is blank.
+    place_sources = _as_list(location) or ([primary_location] if primary_location else [""])
+    for place in place_sources:
+        locations = _extend_unique(locations, expand_geography(place, prompt))
     # Named universities / employers often appear under several LinkedIn strings.
     for named in list(companies):
         companies = _extend_unique(companies, expand_company(named))
@@ -567,7 +762,8 @@ def build_query_plan(
             )
         )
 
-    # Dimension 2 — title synonyms and seniority variants.
+    # Dimension 2 — title synonyms, seniority, and real language variants.
+    role_variants: list[str] = []
     for title in titles[:4]:
         for synonym in _title_synonyms(title)[:8]:
             specs.append(
@@ -577,6 +773,15 @@ def build_query_plan(
                     priority=1,
                 )
             )
+        role_variants = _extend_unique(role_variants, expand_roles(title))
+    for variant in role_variants[:14]:
+        specs.append(
+            QuerySpec(
+                _compose(_quote(variant), primary_sector, _quote(primary_location)),
+                "title_synonym",
+                priority=1,
+            )
+        )
 
     # Dimension 3 — alternative industry/sector terminology.
     for sector in sectors[1:12]:
@@ -590,8 +795,9 @@ def build_query_plan(
             )
 
     # Dimension 4 — additional geographies, named by the user, expanded from a
-    # country into its cities, or the global market sweep above.
-    for loc in locations[:16]:
+    # country or region into its cities, or the global market sweep above.
+    # 36 places is what turns "Europe" into a plan the size of the December runs.
+    for loc in locations[:36]:
         if loc.lower() == (primary_location or "").lower():
             continue
         for title in titles[:3]:
@@ -612,6 +818,15 @@ def build_query_plan(
                         priority=3,
                     )
                 )
+        # A few language variants per city, after the user's own wording.
+        for variant in role_variants[:4]:
+            specs.append(
+                QuerySpec(
+                    _compose(_quote(variant), _quote(loc)),
+                    "role_language",
+                    priority=3,
+                )
+            )
 
     # Dimension 5 — named companies the user supplied (plus aliases).
     # Cross each employer into a few cities when geography is known so a
@@ -665,11 +880,12 @@ def build_query_plan(
 
 
 def _query_budget(filters: dict[str, Any], max_queries: int) -> int:
-    """Keep a small search from firing hundreds of queries.
+    """Size the plan to the lead target without collapsing a real search.
 
-    Callers that pass an explicit ``max_queries`` are unchanged. A search that
-    names ``max_results`` is sized to that ask so the first page can start
-    before the public engines rate-limit the worker.
+    Callers that pass an explicit ``max_queries`` are unchanged. A 500-person
+    search needs on the order of the 1 December runs (~150–200 queries). Pacing
+    keeps that from exhausting the free engines; shrinking the plan to a couple
+    of dozen queries is what made later searches come back empty.
     """
     if max_queries != DEFAULT_MAX_QUERIES:
         return max_queries
@@ -680,7 +896,7 @@ def _query_budget(filters: dict[str, Any], max_queries: int) -> int:
         wanted = int(raw)
     except (TypeError, ValueError):
         return max_queries
-    return max(12, min(max_queries, max(12, wanted // 4)))
+    return max(36, min(max_queries, max(36, wanted // 3)))
 
 
 def second_page(spec: QuerySpec) -> QuerySpec:

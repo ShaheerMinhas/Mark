@@ -72,13 +72,14 @@ def _seed_leads(user_id: int, count: int = 5, org_id: int | None = None) -> tupl
     return job_id, lead_ids
 
 
-def test_target_sizing_1000_5000_10000():
-    """Requirements 6 & 7: 1,000 / 5,000 / 10,000 target lead count support."""
+def test_target_sizing_500_and_2000():
+    """A normal search defaults to 500 people and can be raised to 2,000."""
     assert candidate_pool_target({"max_results": 1000}) >= 5000
     assert candidate_pool_target({"max_results": 5000}) >= 10000
     f = client.get("/api/filters").json()["filters"]["max_results"]
-    assert f["max"] == 10000
-    assert 5000 in f["presets"] and 10000 in f["presets"]
+    assert f["default"] == 500
+    assert f["max"] == 2000
+    assert 500 in f["presets"] and 2000 in f["presets"]
 
 
 def test_discovery_does_not_auto_populate_crm_and_computes_evidence_scores():

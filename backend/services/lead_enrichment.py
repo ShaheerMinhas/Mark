@@ -44,15 +44,10 @@ _KNOWN_INDUSTRIES = {
 def _extract_phone(text: str) -> str | None:
     if not text:
         return None
-    for match in re.finditer(r"(\+?\d[\d\s().-]{8,}\d)", text):
-        raw = re.sub(r"\s+", " ", match.group(1)).strip()
-        digits = re.sub(r"\D", "", raw)
-        if len(digits) < 10 or len(digits) > 15:
-            continue
-        if digits.startswith("20") and len(digits) <= 12 and re.fullmatch(r"(?:20\d{2})+", digits):
-            continue
-        return raw
-    return None
+    from backend.services.PhoneModule.extract import extract_phones
+
+    found = extract_phones(text, limit=1)
+    return found[0] if found else None
 
 
 def _clean_company_name(raw: str | None) -> str:

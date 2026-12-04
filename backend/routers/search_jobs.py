@@ -22,6 +22,7 @@ from backend.models import (
     QueryRunStatus,
     SearchCandidate,
     SearchJob,
+    SearchJobStatus,
     SearchQueryRun,
     User,
 )
@@ -203,6 +204,36 @@ def get_search_funnel(
         rejections=rejection_breakdown(db, job.id),
         query_outcomes=query_outcomes,
     )
+
+
+@router.post("/{search_id}/resume", response_model=SearchProgressOut)
+def resume_search(
+    search_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Continue a search that paused because the public engines were cooling down."""
+    from backend.services.search_jobs import enqueue_discovery
+
+    job = _owned_job(db, search_id, user)
+    resumable = job.status in (
+        SearchJobStatus.PARTIALLY_COMPLETED,
+        SearchJobStatus.FAILED,
+    ) and (
+        job.status == SearchJobStatus.PARTIALLY_COMPLETED
+        or (job.error_message or "") in {"provider_rate_limited", "engines_cooling"}
+    )
+    if not resumable:
+        raise HTTPException(status_code=409, detail="This search cannot be resumed")
+    job.status = SearchJobStatus.PENDING
+    job.cancel_requested = False
+    job.completed_at = None
+    job.error_message = None
+    job.current_stage = None
+    job.message = "Resuming the search. Saved leads are kept."
+    db.commit()
+    enqueue_discovery(db, job)
+    return search_progress_out(job, db)
 
 
 @router.post("/{search_id}/cancel", response_model=SearchProgressOut)

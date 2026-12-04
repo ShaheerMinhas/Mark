@@ -29,10 +29,15 @@ REQUEST_TIMEOUT = 15.0
 #: after Yahoo JP HTML started answering with an unavailable page and DuckDuckGo
 #: HTML with a bot challenge. Raise MARK_SEARCH_ENGINES to widen.
 DEFAULT_BACKENDS: tuple[tuple[str, float], ...] = (
-    # (backend, minimum seconds between calls to that backend)
-    ("yahoo", 1.5),
-    ("bing", 1.5),
-    ("yandex", 2.0),
+    # (backend, minimum seconds between calls to that host)
+    # Free HTML / library SERPs only. No API key is read or required.
+    # Intervals are long enough that a second and third search still have room.
+    ("yahoo", 6.0),
+    ("duckduckgo", 8.0),
+    ("brave", 6.0),
+    ("mojeek", 6.0),
+    ("startpage", 8.0),
+    ("wikipedia", 5.0),
 )
 
 #: Phrases these backends use for a genuine zero-result answer, which the library
@@ -98,13 +103,14 @@ class DdgsEngine:
     def _query(self, client: Any, query: str, max_results: int, page: int) -> list[dict]:
         is_real_ddgs = type(client).__module__.startswith(("ddgs", "duckduckgo_search"))
         if is_real_ddgs:
-            from backend.services.search_engines.pinned import pinned_search
-
-            # Prefer the pinned HTML path when it still works; otherwise the
-            # library backends (yahoo/bing/yandex) keep LinkedIn discovery alive
-            # after Yahoo JP / DDG HTML are challenged or blocked.
+            # Each backend hits only its own host. Calling the shared Yahoo-then-
+            # DuckDuckGo helper here made every replica exhaust the same two engines.
             try:
-                pinned = pinned_search(query, max_results=max_results, page=page)
+                from backend.services.search_engines.pinned import search_backend
+
+                pinned = search_backend(
+                    self.backend, query, max_results=max_results, page=page
+                )
             except Exception:
                 pinned = []
             if pinned:
@@ -120,6 +126,11 @@ class DdgsEngine:
             return int((time.monotonic() - started) * 1000)
 
         self.throttle.wait()
+        if self.min_interval > 0:
+            # Replicas of one host share a second gate so they cannot stampede it.
+            from backend.services.search_engines.pace import host_wait
+
+            host_wait(self.backend, self.min_interval)
         try:
             with self._client() as client:
                 raw = self._query(client, query, max_results, page)

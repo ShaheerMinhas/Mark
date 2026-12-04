@@ -108,7 +108,7 @@ class SearchFilters(BaseModel):
     age_min: Optional[int] = Field(default=None, ge=13, le=100)
     age_max: Optional[int] = Field(default=None, ge=13, le=100)
     language: str = ""
-    max_results: int = Field(default=100, ge=10, le=10000)
+    max_results: int = Field(default=500, ge=10, le=2000)
     active_only: bool = False
     business_only: bool = False
     #: Email enrichment timing: "selected" (default), "after_discovery", "auto"

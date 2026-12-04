@@ -39,6 +39,11 @@ class EngineDispatcher:
     def engine_names(self) -> list[str]:
         return [engine.name for engine in self._engines]
 
+    def all_cooling(self) -> bool:
+        """True when every configured engine is in a cooldown, so another query would only extend it."""
+        names = self.engine_names()
+        return bool(names) and all(health.is_blocked(name) for name in names)
+
     def available(self) -> list[Any]:
         return [e for e in self._engines if not health.is_blocked(e.name)]
 

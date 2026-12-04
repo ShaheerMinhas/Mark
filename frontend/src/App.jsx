@@ -95,7 +95,7 @@ export default function App() {
           key={dashboardKey}
           onOpenSearch={openSearch}
           onNewSearch={() => {
-            setSearchPrefill(null);
+            setSearchPrefill({ fresh: true });
             setView("search");
           }}
         />
@@ -105,6 +105,7 @@ export default function App() {
           <SearchView
             prefill={searchPrefill}
             onClearPrefill={() => setSearchPrefill(null)}
+            visible={view === "search"}
           />
         </div>
       )}

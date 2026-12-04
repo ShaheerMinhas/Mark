@@ -77,10 +77,13 @@ def search_job_out(
     filters = dict(job.filters or {})
     # Progress used to be smuggled through the filters blob; drop the stale key so
     # it never leaks back out to clients.
-    live_found = int(filters.pop("_found", 0) or 0)
+    filters.pop("_found", None)
     leads = _lead_count(job, db)
     qualified = int(job.qualified_leads or 0)
     candidates = int(job.candidates_found or 0)
+    # The number shown as "found" is the saved lead count. Substituting the
+    # candidate pool made it jump down once qualification started.
+    relevant = leads if leads else qualified
 
     return SearchJobOut(
         id=job.id,
@@ -95,10 +98,10 @@ def search_job_out(
         stage=job.current_stage,
         message=job.message,
         progress=int(getattr(job, "progress", 0) or 0),
-        found_count=leads or qualified or candidates or live_found,
+        found_count=relevant,
         lead_count=leads,
         candidates_found=candidates,
-        qualified_leads=qualified or leads,
+        qualified_leads=relevant,
         emails_found=int(job.emails_found or 0),
         phones_found=int(getattr(job, "phones_found", 0) or 0),
         created_at=job.created_at,

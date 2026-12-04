@@ -1039,17 +1039,67 @@ _DISTANT_CITIES = (
 
 
 def location_conflicts(evidence: str, location: str, prompt: str = "") -> bool:
-    """True when the profile names a different city and not the one requested."""
-    if not (location or "").strip():
+    """True when the profile names a different city and not the one requested.
+
+    ``evidence`` must be the person's location field. A surname or a school in
+    the snippet is not a location.
+    """
+    field = (evidence or "").strip()
+    if not (location or "").strip() or not field:
         return False
-    hay = (evidence or "").lower()
-    if any(part and part.lower() in hay for part in _as_list(location)):
+    if person_location_matches(field, location, prompt):
         return False
+    hay = field.lower()
     asked = f"{location} {prompt}".lower()
     for city in _DISTANT_CITIES:
         if city in asked:
             continue
         if re.search(rf"\b{re.escape(city)}\b", hay):
+            return True
+    return False
+
+
+_SCHOOL_LOCATION = re.compile(
+    r"(?i)\b(university|college|school|hec|insead|alumni|education|campus|"
+    r"faculty|école|ecole|academy)\b"
+)
+
+
+def person_location_matches(location_field: str, requested: str, prompt: str = "") -> bool:
+    """True when the person's location field is the place that was asked for.
+
+    The name, the surname, and a school in the snippet are not consulted.
+    An empty location field does not match a search that named a place.
+    """
+    asked = (requested or "").strip()
+    wants_us = _wants_usa(asked, prompt)
+    if not asked and not wants_us:
+        return True
+    field = re.sub(r"\s+", " ", location_field or "").strip()
+    if not field or _SCHOOL_LOCATION.search(field):
+        return False
+    if wants_us:
+        if _FOREIGN_ONLY.search(field) and not _has_us_cue(field):
+            return False
+        return _has_us_cue(field)
+
+    from backend.services.discovery.queries import expand_geography, region_countries
+
+    wanted: list[str] = []
+    for part in _as_list(asked):
+        wanted.append(part)
+        wanted.extend(region_countries(part))
+        wanted.extend(expand_geography(part, ""))
+    tokens = {(place or "").strip().lower() for place in wanted if (place or "").strip()}
+    # "Berlin" is a place. "Dan Berlin" is a name that happens to contain one.
+    if "," not in field and field.lower() not in tokens and not _looks_like_location(field):
+        return False
+    hay = field.lower()
+    for place in wanted:
+        token = (place or "").strip().lower()
+        if len(token) < 3:
+            continue
+        if re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", hay):
             return True
     return False
 

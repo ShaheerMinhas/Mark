@@ -7,7 +7,8 @@ import SearchFunnel from "./SearchFunnel.jsx";
 
 const POLL_INTERVAL_MS = 1200;
 const PAGE_SIZE = 50;
-const OPEN_STATUSES = new Set(["pending", "discovering", "filtering", "enriching", "running"]);
+const STORAGE_KEY = "mark.activeSearch";
+const DISCOVERY_STATUSES = new Set(["pending", "discovering", "filtering", "running"]);
 
 function defaultFilterValues(filterDefs) {
   const values = {};
@@ -31,17 +32,40 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isOpen(status) {
-  return OPEN_STATUSES.has(status);
-}
-
-function runIsActive(status) {
+function discoveryBlocking(status) {
   if (!status) return false;
-  if (status.run && typeof status.run.active === "boolean") return status.run.active;
-  return isOpen(status.status);
+  return DISCOVERY_STATUSES.has(String(status.status || "").toLowerCase());
 }
 
-export default function SearchView({ prefill, onClearPrefill }) {
+function emailRunning(status) {
+  return status?.run?.email_lookup?.state === "running";
+}
+
+function canResume(status) {
+  if (!status || discoveryBlocking(status)) return false;
+  const text = `${status.message || ""} ${status.run?.message || ""}`;
+  return /cooling down|resume the search/i.test(text);
+}
+
+function rememberSearch(id, snapshot) {
+  if (!id) return;
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ id, snapshot }));
+  } catch {
+    /* storage can be unavailable */
+  }
+}
+
+function rememberedSearch() {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function SearchView({ prefill, onClearPrefill, visible = true }) {
   const [filterDefs, setFilterDefs] = useState({});
   const [filterValues, setFilterValues] = useState({});
   const [name, setName] = useState("");
@@ -98,7 +122,9 @@ export default function SearchView({ prefill, onClearPrefill }) {
         if (token !== watchToken.current) return null;
 
         setProgress(status);
+        rememberSearch(id, status);
         setMeta(status.message || "");
+        setSearching(discoveryBlocking(status));
 
         if (status.lead_count !== lastLeadCount) {
           lastLeadCount = status.lead_count;
@@ -108,7 +134,7 @@ export default function SearchView({ prefill, onClearPrefill }) {
           }
         }
 
-        if (!runIsActive(status)) {
+        if (!discoveryBlocking(status) && !emailRunning(status)) {
           await loadFunnel(id);
           if (status.lead_count > 0) await loadPage(id, 1);
           return status;
@@ -128,15 +154,16 @@ export default function SearchView({ prefill, onClearPrefill }) {
       setLeads([]);
       setPageMeta(null);
       setFunnel(null);
-      setProgress(null);
+      setProgress((current) => (current && current.id === id ? current : null));
       setSearchId(id);
       setMeta("Loading…");
       try {
         const status = await api(`/api/search-jobs/${id}`);
         setProgress(status);
+        rememberSearch(id, status);
         setName(status.name || "");
         if (token !== watchToken.current) return;
-        if (runIsActive(status)) {
+        if (discoveryBlocking(status) || emailRunning(status)) {
           await watchSearch(id, token);
         } else {
           setMeta(status.message || "");
@@ -156,11 +183,49 @@ export default function SearchView({ prefill, onClearPrefill }) {
   );
 
   useEffect(() => {
+    if (prefill?.fresh) {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        /* storage can be unavailable */
+      }
+      setShowResults(false);
+      setProgress(null);
+      setSearchId(null);
+      setLeads([]);
+      setPageMeta(null);
+      setFunnel(null);
+      onClearPrefill?.();
+      return;
+    }
     if (prefill?.searchId) {
       loadSearch(prefill.searchId);
       onClearPrefill?.();
+      return;
+    }
+    const saved = rememberedSearch();
+    if (saved?.id) {
+      if (saved.snapshot) setProgress(saved.snapshot);
+      setShowResults(true);
+      loadSearch(saved.id);
     }
   }, [prefill, loadSearch, onClearPrefill]);
+
+  useEffect(() => {
+    if (!visible || !searchId) return;
+    let cancelled = false;
+    api(`/api/search-jobs/${searchId}`)
+      .then((status) => {
+        if (cancelled) return;
+        setProgress(status);
+        rememberSearch(searchId, status);
+        setShowResults(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, searchId]);
 
   useEffect(
     () => () => {
@@ -199,6 +264,7 @@ export default function SearchView({ prefill, onClearPrefill }) {
       });
       const id = created.search?.id;
       setSearchId(id);
+      if (id) rememberSearch(id, created.search || null);
       if (id && token === watchToken.current) await watchSearch(id, token);
     } catch (err) {
       if (token === watchToken.current) setMeta(err.message);
@@ -226,8 +292,24 @@ export default function SearchView({ prefill, onClearPrefill }) {
     }
   }
 
+  async function handleResume() {
+    if (!searchId) return;
+    const token = ++watchToken.current;
+    setSearching(true);
+    setMeta("Resuming the search…");
+    try {
+      const status = await api(`/api/search-jobs/${searchId}/resume`, { method: "POST" });
+      setProgress(status);
+      if (token === watchToken.current) await watchSearch(searchId, token);
+    } catch (err) {
+      if (token === watchToken.current) setMeta(err.message);
+    } finally {
+      if (token === watchToken.current) setSearching(discoveryBlocking(progress));
+    }
+  }
+
   async function handleFindEmails() {
-    if (!searchId || runIsActive(progress)) return;
+    if (!searchId || discoveryBlocking(progress)) return;
     const token = ++watchToken.current;
     setFindingEmails(true);
     setSearching(true);
@@ -263,7 +345,8 @@ export default function SearchView({ prefill, onClearPrefill }) {
   }
 
   const totalLeads = pageMeta?.total ?? leads.length;
-  const runActive = searching || runIsActive(progress);
+  const discovering = searching || discoveryBlocking(progress);
+  const showStop = discovering || emailRunning(progress);
 
   return (
     <section className={`view search-view ${showResults ? "has-results" : "is-idle"}`}>
@@ -285,12 +368,17 @@ export default function SearchView({ prefill, onClearPrefill }) {
                   {notice ? <p className={`notice ${notice.startsWith("Found ") ? "is-ok" : ""}`}>{notice}</p> : null}
                 </div>
                 <div className="results-actions">
-                  {runActive ? (
+                  {showStop ? (
                     <button type="button" className="ghost" onClick={handleCancel}>
                       Stop search
                     </button>
                   ) : null}
-                  {!runActive && searchId && totalLeads > 0 ? (
+                  {canResume(progress) ? (
+                    <button type="button" className="ghost" onClick={handleResume}>
+                      Resume search
+                    </button>
+                  ) : null}
+                  {!discovering && searchId && totalLeads > 0 ? (
                     <button type="button" className="btn-new-search" onClick={handleFindEmails} disabled={findingEmails}>
                       Find emails
                     </button>
@@ -298,14 +386,14 @@ export default function SearchView({ prefill, onClearPrefill }) {
                 </div>
               </div>
 
-              {runActive || progress?.run ? (
+              {discovering || progress?.run ? (
                 <SearchProgress run={progress?.run} counters={progress} />
               ) : null}
-              {runActive ? null : <SearchFunnel funnel={funnel} />}
+              {discovering ? null : <SearchFunnel funnel={funnel} />}
 
               <LeadsTable
                 leads={leads}
-                onFindOne={runActive || findingEmails ? undefined : handleFindOne}
+                onFindOne={discovering || findingEmails ? undefined : handleFindOne}
                 lookingId={lookingId}
               />
 
@@ -362,8 +450,8 @@ export default function SearchView({ prefill, onClearPrefill }) {
           <FilterGrid filterDefs={filterDefs} values={filterValues} onChange={setFilterValues} />
         </div>
         <div className="actions">
-          <button type="submit" disabled={searching}>
-            {searching ? "Searching…" : "Find leads"}
+          <button type="submit" disabled={discovering}>
+            {discovering ? "Searching…" : "Find leads"}
           </button>
           <p className="search-pace-hint">
             People are saved as they are found. Email lookup follows the choice below.
