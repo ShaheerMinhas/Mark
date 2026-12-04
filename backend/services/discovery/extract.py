@@ -12,6 +12,7 @@ from typing import Any
 from backend.lead_finder import (
     _company_from_snippet,
     _location_from_snippet,
+    _looks_like_location,
     _looks_like_role,
     _parse_linkedin_title,
     _role_from_snippet,
@@ -48,14 +49,21 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
     # Title parsers occasionally stash the job title in ``company`` when the SERP
     # line is only "Name - Associate Professor". Recover the real employer from
     # the snippet instead of keeping a role string as the company.
-    if company and _looks_like_role(company) and not role:
-        role, company = company, ""
+    if company and _looks_like_role(company):
+        if not role:
+            role = company
+        company = ""
     if not role:
         role = _role_from_snippet(body)
     if not company:
         # The SERP title often carries only "Name - Job Title"; the employer is in
         # the snippet body. Without this the candidate has no company at all.
         company = _company_from_snippet(body, name=name)
+    location = _location_from_snippet(body)
+    if company and _looks_like_location(company):
+        if not location:
+            location = company
+        company = ""
 
     key = identity_key(linkedin_url=normalized, name=name, company=company, title=role)
     if not key:
@@ -66,7 +74,7 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
         name=name,
         title=role,
         company=company,
-        location=_location_from_snippet(body),
+        location=location,
         linkedin_url=normalized,
         source_url=url,
         raw_snippet=(body or serp_title)[:2000],

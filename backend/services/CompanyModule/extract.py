@@ -19,6 +19,20 @@ _METRO_RE = re.compile(rf"\b({_CITY} Metropolitan Area)\b")
 _LABELED_RE = re.compile(
     r"(?i)(?:Location|Standort|Based in)\s*[:\-]?\s*([^·|\n]{2,50})"
 )
+_STANDALONE_CITY = re.compile(
+    r"(?i)(?:^|[\s·|•,])("
+    r"London|Paris|Berlin|Madrid|Rome|Amsterdam|Barcelona|Milan|Munich|Hamburg|"
+    r"Dublin|Edinburgh|Manchester|Stockholm|Copenhagen|Oslo|Zurich|Vienna|"
+    r"Brussels|Lisbon|Warsaw|Prague|Budapest|Athens|Lyon|Glasgow"
+    r")(?:\s+et\s+p[eé]riph[eé]rie)?(?=$|[\s·|•,])"
+)
+_INTL_GEO_RE = re.compile(
+    r"\b([A-Z][a-z]+(?:[ -][A-Z][a-z]+)?,\s*"
+    r"(?:[A-Z][a-z]+(?:[ -][A-Z][a-z]+)?,\s*)?"
+    r"(?:United Kingdom|England|Scotland|Wales|Ireland|France|Germany|Spain|"
+    r"Italy|Netherlands|Belgium|Portugal|Poland|Sweden|Norway|Denmark|"
+    r"Austria|Switzerland|Europe))\b"
+)
 _JUNK = re.compile(
     r"(?i)\b(linkedin|wikipedia|facebook|zoominfo|crunchbase|indeed|glassdoor|"
     r"click|website|official|profile|search|university|college|education|"
@@ -82,12 +96,22 @@ def extract_profile_geo(text: str) -> str:
         cleaned = _clean_location(match.group(1))
         if cleaned:
             return cleaned
+    match = _INTL_GEO_RE.search(text)
+    if match:
+        cleaned = _clean_location(match.group(1))
+        if cleaned:
+            return cleaned
     match = _METRO_RE.search(text)
     if match:
         cleaned = _clean_location(match.group(1))
         if cleaned:
             return cleaned
     match = _CITY_ST_RE.search(text)
+    if match:
+        cleaned = _clean_location(match.group(1))
+        if cleaned:
+            return cleaned
+    match = _STANDALONE_CITY.search(text)
     if match:
         cleaned = _clean_location(match.group(1))
         if cleaned:

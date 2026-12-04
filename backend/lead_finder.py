@@ -138,6 +138,8 @@ _ROLE_WORDS = {
     "vice",
     "partner",
     "consultant",
+    "coach",
+    "coaching",
     "engineer",
     "developer",
     "designer",
@@ -266,6 +268,11 @@ def _is_linkedin_person(url: str) -> bool:
 #: common brands or surnames (Jordan, Chad) are deliberately omitted.
 _BARE_PLACES = frozenset(
     {
+        "london", "paris", "berlin", "madrid", "rome", "amsterdam", "barcelona",
+        "milan", "munich", "hamburg", "dublin", "edinburgh", "manchester",
+        "stockholm", "copenhagen", "oslo", "zurich", "vienna", "brussels",
+        "lisbon", "warsaw", "prague", "budapest", "athens", "lyon", "glasgow",
+        "los angeles", "new york", "chicago", "san francisco", "austin",
         "sweden", "norway", "denmark", "finland", "iceland", "germany", "france",
         "spain", "italy", "portugal", "netherlands", "holland", "belgium",
         "austria", "switzerland", "poland", "czechia", "czech republic", "ireland",
@@ -840,7 +847,51 @@ def _matches_sector(sectors: list[str], *, name: str, company: str, role: str, b
     return any(item.lower() in hay for item in wanted)
 
 
+_ROLE_FILLER = {
+    "and", "the", "for", "who", "are", "with", "that", "this", "from", "find",
+    "list", "people", "person", "companies", "company", "contacts", "leads",
+    "working", "work", "based", "looking", "want", "need", "all", "any", "top",
+    "their", "our", "get", "give", "show", "more", "than", "into", "over", "about",
+    "across", "near", "around",
+}
+
+
+def _role_phrase_from_prompt(prompt: str) -> str:
+    """Pull a role out of free text when the job-title field was left empty.
+
+    "life coaches in London" and "Berlin career coach" both name a role. The
+    place is not part of the title.
+    """
+    text = re.sub(r"\s+", " ", prompt or "").strip()
+    if not text:
+        return ""
+    head = re.split(r"\b(?:in|at|near|around|across|from)\b", text, maxsplit=1, flags=re.I)[0]
+    words = []
+    for word in re.findall(r"[A-Za-z][A-Za-z&/+-]{2,}", head):
+        lowered = word.lower()
+        if lowered in _ROLE_FILLER or lowered in _BARE_PLACES:
+            continue
+        words.append(word)
+    if not words:
+        return ""
+    phrase = " ".join(words[:5])
+    parts = phrase.split()
+    last = parts[-1]
+    lowered = last.lower()
+    if lowered.endswith(("ches", "shes", "sses", "xes", "zes")) and len(last) > 4:
+        parts[-1] = last[:-2]
+    elif lowered.endswith("ies") and len(last) > 4:
+        parts[-1] = last[:-3] + "y"
+    elif lowered.endswith("s") and not lowered.endswith("ss") and len(last) > 4:
+        parts[-1] = last[:-1]
+    return " ".join(parts)
+
+
 def _query_job_titles(job_titles: list[str], prompt: str) -> list[str]:
+    if not any((item or "").strip() for item in job_titles or []):
+        derived = _role_phrase_from_prompt(prompt)
+        if derived:
+            job_titles = [derived]
     titles = _canonical_job_titles(job_titles, prompt)
     out: list[str] = []
     seen: set[str] = set()
@@ -915,7 +966,7 @@ def _hit_matches_terms(title: str, body: str, terms: list[str]) -> bool:
 
 
 def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt: str = "") -> bool:
-    titles = _canonical_job_titles(job_titles, prompt)
+    titles = _query_job_titles(job_titles, prompt)
     if not titles:
         return True
     head = _serp_title_head(title)
@@ -925,12 +976,10 @@ def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt:
             or _has_marketing_cue(_experience_line(body))
             or _has_marketing_cue((body or "")[:280])
         )
-    lowered = f"{head} {body}".lower()
+    focus = f"{head}\n{_experience_line(body)}\n{(body or '')[:220]}"
     for job in titles:
-        if job.lower() in lowered:
-            return True
-        words = [w for w in re.findall(r"[a-z0-9]+", job.lower()) if w not in _PROMPT_STOPWORDS]
-        if words and all(word in lowered for word in words):
+        phrase = re.escape(job.strip())
+        if phrase and re.search(rf"(?i)(?<![a-z0-9]){phrase}(?![a-z0-9])", focus):
             return True
     return False
 
@@ -977,6 +1026,32 @@ def _hit_matches_location(
     if pakistan_wanted and _PAKISTAN_COLLISION.search(hay):
         return False
     return any(term in hay for term in wanted)
+
+
+_DISTANT_CITIES = (
+    "los angeles", "new york", "san francisco", "chicago", "austin", "seattle",
+    "london", "paris", "berlin", "madrid", "rome", "amsterdam", "barcelona",
+    "milan", "munich", "hamburg", "dublin", "edinburgh", "manchester",
+    "stockholm", "copenhagen", "oslo", "zurich", "vienna", "brussels",
+    "lisbon", "warsaw", "prague", "budapest", "athens", "dubai", "singapore",
+    "sydney", "toronto", "mumbai", "delhi", "lahore", "karachi", "islamabad",
+)
+
+
+def location_conflicts(evidence: str, location: str, prompt: str = "") -> bool:
+    """True when the profile names a different city and not the one requested."""
+    if not (location or "").strip():
+        return False
+    hay = (evidence or "").lower()
+    if any(part and part.lower() in hay for part in _as_list(location)):
+        return False
+    asked = f"{location} {prompt}".lower()
+    for city in _DISTANT_CITIES:
+        if city in asked:
+            continue
+        if re.search(rf"\b{re.escape(city)}\b", hay):
+            return True
+    return False
 
 
 _US_SEARCH_REGIONS = (

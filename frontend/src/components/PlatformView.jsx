@@ -66,6 +66,9 @@ export default function PlatformView() {
       <div className="people-split">
         <div>
           <h3>Integrations & Connectors</h3>
+          <p className="lede">
+            Mark still looks for emails on the public web without a key. Hunter, Tomba, LeadMagic, Prospeo, and Findymail stay off until their API keys are set on the server. Most LinkedIn profiles do not publish an address, so a search can finish with zero emails.
+          </p>
           <div className="people-table-wrap" style={{ marginBottom: "1rem" }}>
             <table className="people-table">
               <thead>

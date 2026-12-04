@@ -84,7 +84,7 @@ QUERY_PARALLELISM = max(
         int(
             os.getenv("SEARCH_MAX_CONCURRENCY")
             or os.getenv("MARK_QUERY_PARALLELISM")
-            or "12"
+            or "4"
         ),
     ),
 )

@@ -33,6 +33,13 @@ body {
 
 #root { min-height: 100vh; }
 
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 .atmosphere {
   position: fixed;
   inset: 0;

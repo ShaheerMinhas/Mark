@@ -507,7 +507,10 @@ def _finished_sentence(email: EmailLookup) -> str:
     if email.source == "manual":
         return f"Email lookup finished · {_plural(email.found, 'email', 'emails')} recorded in this pass."
     if email.found <= 0:
-        return "Email lookup finished · no emails found."
+        return (
+            "Email lookup finished · no emails found on the public web. "
+            "Hunter, Tomba, LeadMagic, Prospeo, and Findymail only run when an API key is set on the server."
+        )
     return f"Email lookup finished · {_plural(email.found, 'lead has', 'leads have')} an email."
 
 
@@ -519,6 +522,8 @@ def narrate(
     completed_queries: int,
     failed_queries: int,
     job_message: str = "",
+    candidates_found: int = 0,
+    qualified_leads: int = 0,
 ) -> tuple[str, str, str]:
     current = _status(status)
     query_note = ""
@@ -567,6 +572,12 @@ def narrate(
         else:
             extra = " Email lookup is off."
         return "queued", "Queued", f"Queued. Discovery has not started.{extra}"
+    if current in TERMINAL_SUCCESS and int(candidates_found or 0) == 0 and int(qualified_leads or 0) == 0:
+        detail = (job_message or "").strip() or (
+            "No people matched. Broaden the place or title, and leave Active LinkedIn "
+            "and Business-associated off unless you need them."
+        )
+        return "done", "No results", detail
     if email.state == "finished":
         return "done", "Search finished", f"Search finished. {_finished_sentence(email)}"
     if email.state in {"skipped", "not_requested"}:
@@ -624,6 +635,7 @@ def build_search_run(
     completed_queries: int = 0,
     failed_queries: int = 0,
     qualified_leads: int = 0,
+    candidates_found: int = 0,
     enrichment_attempted: int = 0,
     enrichment_completed: int = 0,
     emails_found: int = 0,
@@ -659,6 +671,8 @@ def build_search_run(
         completed_queries=completed_queries,
         failed_queries=failed_queries,
         job_message=job_message,
+        candidates_found=candidates_found,
+        qualified_leads=qualified_leads,
     )
     current = _status(status)
     active = current in OPEN_STATUSES or email.state in {"pending", "running"}

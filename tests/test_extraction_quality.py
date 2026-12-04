@@ -336,6 +336,6 @@ class TestCompanyIsNotAHardGate:
             ],
             self.FILTERS,
         )
-        assert rows["Jill Malone"].status == "qualified"
         assert rows["Anna Lind"].status == "qualified"
-        assert rows["Jill Malone"].relevance_score < rows["Anna Lind"].relevance_score
+        assert rows["Jill Malone"].status == "rejected"
+        assert rows["Jill Malone"].rejection_reason == "location_mismatch"

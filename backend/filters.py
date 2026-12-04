@@ -7,7 +7,7 @@ FILTER_DEFINITIONS = {
         "label": "Location",
         "type": "text",
         "multi": True,
-        "placeholder": "Lahore, Karachi, Austin",
+        "placeholder": "London, Berlin, Paris",
         "hint": "Separate multiple locations with commas.",
     },
     "industry": {
@@ -59,11 +59,11 @@ FILTER_DEFINITIONS = {
         "label": "Company location",
         "type": "text",
         "multi": True,
-        "placeholder": "Lahore, San Francisco",
+        "placeholder": "London, Berlin, Paris",
         "hint": "Separate multiple locations with commas.",
     },
-    "age_min": {"label": "Audience age (min)", "type": "number", "min": 13, "max": 100, "default": 25},
-    "age_max": {"label": "Audience age (max)", "type": "number", "min": 13, "max": 100, "default": 45},
+    "age_min": {"label": "Audience age (min)", "type": "number", "min": 13, "max": 100},
+    "age_max": {"label": "Audience age (max)", "type": "number", "min": 13, "max": 100},
     "gender": {
         "label": "Gender focus",
         "type": "select",
@@ -72,8 +72,11 @@ FILTER_DEFINITIONS = {
     "language": {
         "label": "Language",
         "type": "select",
-        "placeholder": "English, Urdu",
-        "options": ["English", "Spanish", "French", "German", "Portuguese", "Hindi", "Arabic", "Chinese"],
+        "placeholder": "English, French, German",
+        "options": [
+            "English", "French", "German", "Spanish", "Italian", "Dutch",
+            "Polish", "Portuguese", "Swedish", "Arabic", "Hindi", "Chinese",
+        ],
     },
     "income_level": {
         "label": "Spend / income tier",
@@ -100,15 +103,15 @@ FILTER_DEFINITIONS = {
         "placeholder": "Senior, Director",
         "options": ["Entry", "Mid", "Senior", "Director", "VP", "C-Level", "Owner"],
     },
-    "active_only": {"label": "Active LinkedIn users only", "type": "boolean", "default": True},
-    "business_only": {"label": "Business-associated only", "type": "boolean", "default": True},
+    "active_only": {"label": "Active LinkedIn users only", "type": "boolean", "default": False},
+    "business_only": {"label": "Business-associated only", "type": "boolean", "default": False},
     "max_results": {
         "label": "People to find",
         "type": "number",
         "min": 10,
         "max": 10000,
-        "default": 2000,
-        "presets": [100, 250, 500, 1000, 2500, 5000, 10000],
+        "default": 100,
+        "presets": [50, 100, 250, 500, 1000, 2500, 5000, 10000],
     },
     "enrichment_mode": {
         "label": "Email lookup",

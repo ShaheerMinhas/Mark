@@ -18,8 +18,9 @@ from backend.lead_finder import (
     _activity_status,
     _as_list,
     _business_associated,
-    _canonical_job_titles,
     _hit_matches_location,
+    _query_job_titles,
+    location_conflicts,
     _hit_matches_terms,
     _hit_matches_titles,
     _has_marketing_cue,
@@ -49,6 +50,7 @@ class RejectionReason:
     NO_COMPANY = "no_usable_company"
     BELOW_SCORE = "below_minimum_score"
     FOREIGN_COLLISION = "foreign_name_collision"
+    LOCATION_MISMATCH = "location_mismatch"
 
 
 # Hard gates disqualify outright: the user named a company we did not match, the
@@ -101,7 +103,7 @@ class Criteria:
         for named in list(self.companies):
             self.companies = _extend_unique(self.companies, expand_company(named))
         self.industries = _as_list(self.industry)
-        self.job_titles = _canonical_job_titles(_as_list(f.get("job_titles")), self.prompt)
+        self.job_titles = _query_job_titles(_as_list(f.get("job_titles")), self.prompt)
         self.required_terms = _required_terms(
             self.prompt, companies=self.companies, industries=self.industries
         )
@@ -116,8 +118,8 @@ class Criteria:
         self.nearby_places = expand_geography(self.location, self.prompt)
         self.wants_marketing = _wants_marketing(self.prompt, self.job_titles)
         self.wants_us = _wants_usa(self.location, self.prompt)
-        self.active_only = bool(f.get("active_only", True))
-        self.business_only = bool(f.get("business_only", True))
+        self.active_only = bool(f.get("active_only", False))
+        self.business_only = bool(f.get("business_only", False))
         # A separate opt-in key: the API fills ``business_only`` with a default on
         # every search, so its presence cannot signal that the user asked for it.
         self.require_company = bool(f.get("require_company", False))
@@ -222,6 +224,12 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     ) or _mentions_nearby_place(
         criteria.nearby_places, candidate.location or "", haystack_title, body
     )
+    if location_conflicts(
+        f"{haystack_title} {body} {candidate.location or ''} {company}",
+        criteria.location,
+        criteria.prompt,
+    ):
+        return False, RejectionReason.LOCATION_MISMATCH, matched
     matched["company_match"] = (
         _mentions_requested_company(
             criteria.companies, company, haystack_title, body, candidate.location or ""

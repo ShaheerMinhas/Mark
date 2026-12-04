@@ -200,6 +200,9 @@ def test_paid_adapter_stays_gated_and_cache_counts_coverage(db):
 
 
 def test_interactive_search_uses_the_pinned_fetch(monkeypatch):
+    from backend.services.search_engines.pinned import reset_pinned_state_for_tests
+
+    reset_pinned_state_for_tests()
     monkeypatch.delenv("MARK_DISABLE_CONTACT_NETWORK", raising=False)
     calls = []
 
@@ -229,7 +232,13 @@ def test_interactive_search_uses_the_pinned_fetch(monkeypatch):
         raise SsrfError("resolved address is not public")
 
     monkeypatch.setattr("backend.services.discovery_engine.ssrf.safe_fetch", refused)
-    assert DdgsEngine("duckduckgo", min_interval=0)._query(Client(), "cto", 5, 1) == []
+
+    class EmptyLibrary:
+        def text(self, *_args, **_kwargs):
+            return []
+
+    EmptyLibrary.__module__ = "ddgs.fake"
+    assert DdgsEngine("duckduckgo", min_interval=0)._query(EmptyLibrary(), "cto", 5, 1) == []
 
 
 def _target(db):

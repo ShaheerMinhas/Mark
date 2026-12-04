@@ -2,7 +2,11 @@ const TOKEN_KEY = "mark_token";
 const USER_KEY = "mark_user";
 const ADMIN_TOKEN_KEY = "mark_admin_token";
 const ADMIN_USER_KEY = "mark_admin_user";
-const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+// Requests stay on this site's origin (/api/...). Netlify rewrites those to
+// Railway at build time, and the Vite dev server proxies them locally.
+// VITE_API_URL is only for that rewrite. Putting it on the browser request
+// skips the proxy, and Railway rejects deploy-preview origins.
+const API_BASE = "";
 export const AUTH_EXPIRED_EVENT = "mark:auth-expired";
 export const ADMIN_AUTH_EXPIRED_EVENT = "mark:admin-auth-expired";
 
@@ -83,6 +87,17 @@ function expireSession() {
   window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
 }
 
+function unreachableError(err) {
+  const raw = String(err?.message || "");
+  if (
+    err instanceof TypeError ||
+    /networkerror|failed to fetch|load failed|network request failed|fetch resource/i.test(raw)
+  ) {
+    return new Error("Could not reach Mark. Check your connection and try again.");
+  }
+  return err instanceof Error ? err : new Error(raw || "Could not reach Mark. Check your connection and try again.");
+}
+
 async function request(path, opts, token, onUnauthorized) {
   const headers = { ...(opts.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -93,7 +108,12 @@ async function request(path, opts, token, onUnauthorized) {
     body = JSON.stringify(body);
   }
 
-  const res = await fetch(apiUrl(path), { ...opts, headers, body });
+  let res;
+  try {
+    res = await fetch(apiUrl(path), { ...opts, headers, body });
+  } catch (err) {
+    throw unreachableError(err);
+  }
   const isJson = res.headers.get("content-type")?.includes("json");
   const data = isJson ? await res.json() : await res.text();
 
@@ -122,9 +142,14 @@ export async function adminApi(path, opts = {}) {
 
 export async function downloadExport(searchId, format) {
   const token = getToken();
-  const res = await fetch(apiUrl(`/api/searches/${searchId}/export?format=${format}`), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  let res;
+  try {
+    res = await fetch(apiUrl(`/api/searches/${searchId}/export?format=${format}`), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch (err) {
+    throw unreachableError(err);
+  }
   if (res.status === 401) {
     expireSession();
     throw new Error("Your session expired. Please sign in again.");

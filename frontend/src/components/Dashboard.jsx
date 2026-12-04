@@ -58,7 +58,9 @@ export default function Dashboard({ onOpenSearch, onNewSearch }) {
     }
   }
 
-  async function deleteSearch(id) {
+  async function deleteSearch(id, name) {
+    const label = name?.trim() || "this search";
+    if (!window.confirm(`Delete “${label}”? This removes the search and its saved leads.`)) return;
     try {
       await api(`/api/searches/${id}`, { method: "DELETE" });
       load();
@@ -139,7 +141,7 @@ export default function Dashboard({ onOpenSearch, onNewSearch }) {
               >
                 XML
               </button>
-              <button type="button" className="btn-quiet is-danger" onClick={() => deleteSearch(s.id)}>
+              <button type="button" className="btn-quiet is-danger" onClick={() => deleteSearch(s.id, s.name)}>
                 Delete
               </button>
             </div>

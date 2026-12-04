@@ -155,6 +155,7 @@ def search_run_for(job: SearchJob, db: Session | None) -> SearchRunOut:
         completed_queries=int(job.completed_queries or 0),
         failed_queries=int(job.failed_queries or 0),
         qualified_leads=int(job.qualified_leads or 0),
+        candidates_found=int(job.candidates_found or 0),
         enrichment_attempted=int(job.enrichment_attempted or 0),
         enrichment_completed=int(job.enrichment_completed or 0),
         emails_found=int(job.emails_found or 0),
