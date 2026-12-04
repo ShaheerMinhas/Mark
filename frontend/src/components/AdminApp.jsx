@@ -7,6 +7,7 @@ import {
   setAdminToken,
 } from "../api/client.js";
 import AdminConsole from "./AdminConsole.jsx";
+import AuthChrome, { PasswordField, AuthField, useAuthFeedback } from "./AuthChrome.jsx";
 
 export default function AdminApp() {
   const [operator, setOperator] = useState(null);
@@ -79,12 +80,12 @@ export default function AdminApp() {
 function AdminLogin({ onSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const { error, errorNonce, pending, setPending, fail, clearError } = useAuthFeedback();
 
   async function submit(event) {
     event.preventDefault();
-    setError("");
+    clearError();
     setPending(true);
     try {
       const data = await adminApi("/api/auth/admin/login", {
@@ -94,41 +95,66 @@ function AdminLogin({ onSuccess }) {
       setAdminToken(data.access_token);
       onSuccess(data.operator);
     } catch (err) {
-      setError(err.message);
+      fail(err.message);
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="screen">
-      <div className="atmosphere" aria-hidden="true" />
-      <div className="auth-card">
-        <a className="auth-back" href="/">← Customer site</a>
-        <h1 className="brand">Mark</h1>
-        <p className="auth-sub">Operator sign-in</p>
-        <p className="lede">Customer accounts do not open this console. Use the operator account that was granted separately.</p>
-        <form className="auth-form" onSubmit={submit}>
-          <input
-            type="email"
-            placeholder="Email"
-            autoComplete="username"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          <button type="submit" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
-        </form>
-        {error && <p className="error-msg">{error}</p>}
-      </div>
-    </div>
+    <AuthChrome
+      kicker="Operator"
+      headline="The console behind Mark."
+      lede="Customer passwords do not open this door. Use the operator account that was granted separately."
+      points={[]}
+      backLabel="Customer site"
+      backHref="/"
+      errorNonce={errorNonce}
+      invalid={Boolean(error)}
+    >
+      <form
+        className="auth-form"
+        aria-busy={pending}
+        aria-describedby={error ? "auth-error" : undefined}
+        onSubmit={submit}
+      >
+        <h1 className="auth-panel-title">Operator sign-in</h1>
+        <p className="auth-panel-sub">Platform operators only.</p>
+        <AuthField
+          id="admin-email"
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="username"
+          inputMode="email"
+          spellCheck={false}
+          required
+          disabled={pending}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <PasswordField
+          id="admin-password"
+          label="Password"
+          name="password"
+          autoComplete="current-password"
+          required
+          disabled={pending}
+          shown={showPassword}
+          onToggle={() => setShowPassword((value) => !value)}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <button className="auth-submit" type="submit" disabled={pending}>
+          {pending ? <span className="auth-spinner" aria-hidden="true" /> : null}
+          {pending ? "Signing in…" : "Sign in"}
+        </button>
+        {error ? (
+          <p className="auth-error" id="auth-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </AuthChrome>
   );
 }
