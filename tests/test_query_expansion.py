@@ -201,4 +201,4 @@ class TestCandidatePoolTarget:
 
     def test_missing_filters_default_to_a_thousand_lead_pool(self):
         # Empty filters use the 1000-lead default, which targets 5× candidates.
-        assert candidate_pool_target({}) == min(MAX_CANDIDATE_POOL, 1000 * 5)
+        assert candidate_pool_target({}) == min(MAX_CANDIDATE_POOL, 100 * 5)

@@ -3,8 +3,8 @@
 .auth-stage {
   --auth-ink: #e8f2ed;
   --auth-label: #d7e8e0;
-  --auth-muted: #b7c9c0;
-  --auth-hint: #9fb5ac;
+  --auth-muted: #d7e6de;
+  --auth-hint: #c9dbd2;
   --auth-line: rgba(232, 242, 237, 0.16);
   --auth-ember: #e85d04;
   --auth-ember-deep: #c44900;
@@ -629,13 +629,10 @@ body:has(.auth-stage) {
   .auth-headline { max-width: 14ch; }
 }
 
-@media (min-width: 960px) {
+@media (min-width: 720px) {
   .auth-layout {
-    grid-template-columns: minmax(280px, 1fr) 420px;
-    gap: clamp(2.5rem, 5vw, 5.5rem);
+    width: min(460px, 100%);
   }
-
-  .auth-points { display: grid; }
 
   .auth-panel-body { padding: 1.7rem 1.6rem 1.45rem; }
 }

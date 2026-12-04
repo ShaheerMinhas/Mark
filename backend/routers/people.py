@@ -243,11 +243,13 @@ def list_people(
         rows = [r for r in rows if any(str(x).lower() == t_low for x in (r.tags or []))]
 
     counts = {name: 0 for name in CRM_STAGES}
+    # One expression for both SELECT and GROUP BY. Postgres rejects the query
+    # when SQLAlchemy binds the same literal twice, because the two coalesce()
+    # calls are then not identical.
+    stage_expr = func.coalesce(LeadRecord.crm_stage, "new").label("stage_name")
     grouped = (
-        base.with_entities(
-            func.coalesce(LeadRecord.crm_stage, "new"), func.count(LeadRecord.id)
-        )
-        .group_by(func.coalesce(LeadRecord.crm_stage, "new"))
+        base.with_entities(stage_expr, func.count(LeadRecord.id))
+        .group_by(stage_expr)
         .all()
     )
     for name, count in grouped:

@@ -75,7 +75,7 @@ CANDIDATE_POOL_MULTIPLIER = 5
 #: Floor on the pool regardless of ``max_results``, which is a display preference
 #: rather than a statement about how widely to search. Sized so a default 1000-lead
 #: target still has room after qualification and dedup.
-MIN_CANDIDATE_POOL = 2500
+MIN_CANDIDATE_POOL = 120
 
 #: Ceiling, so one search cannot run away with the worker.
 MAX_CANDIDATE_POOL = 15000
@@ -88,7 +88,7 @@ def candidate_pool_target(filters: dict) -> int:
     to ~50 qualified leads: the cap was reached long before the query plan was
     exhausted.
     """
-    wanted = int(filters.get("max_results") or 1000)
+    wanted = int(filters.get("max_results") or 100)
     requested = int(filters.get("max_candidates") or 0)
     target = requested or max(MIN_CANDIDATE_POOL, wanted * CANDIDATE_POOL_MULTIPLIER)
     return max(1, min(MAX_CANDIDATE_POOL, target))
@@ -554,24 +554,49 @@ def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> No
     failed = int(job.failed_queries or 0)
     succeeded = int(job.completed_queries or 0)
 
-    if discovered == 0 and succeeded == 0:
+    rate_limited = (
+        db.query(SearchQueryRun)
+        .filter(
+            SearchQueryRun.search_job_id == job.id,
+            SearchQueryRun.error_kind == "rate_limited",
+        )
+        .count()
+    )
+    broaden = (
+        "Broaden the place or title, and leave Active LinkedIn and "
+        "Business-associated off unless you need them."
+    )
+    if discovered == 0 and (rate_limited or succeeded == 0):
+        if rate_limited:
+            message = (
+                "The public search providers are rate-limiting this search. "
+                "Wait a few minutes and try again. " + broaden
+            )
+            error_message = "provider_rate_limited"
+        else:
+            message = (
+                "The public search engine did not respond. Wait a moment and try again — "
+                "no sample leads were invented."
+            )
+            error_message = "all_queries_failed"
         search_state.finish(
             db,
             job,
             SearchJobStatus.FAILED,
-            message=(
-                "The public search engine did not respond. Wait a moment and try again — "
-                "no sample leads were invented."
-            ),
-            error_message="all_queries_failed",
+            message=message,
+            error_message=error_message,
         )
         return
 
-    summary = (
-        f"{discovered} candidates found · {promoted} relevant leads"
-        if discovered
-        else "No candidates matched that prompt. Try a simpler prompt or fewer filters."
-    )
+    if discovered and not promoted:
+        summary = (
+            f"{discovered} candidates were found, but none were close enough to the title and place. "
+            + broaden
+        )
+    elif discovered:
+        summary = f"{discovered} candidates found · {promoted} relevant leads"
+    else:
+        summary = "No people matched that prompt. " + broaden
 
     if failed and succeeded:
         search_state.finish(

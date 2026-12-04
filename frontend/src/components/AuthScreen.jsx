@@ -29,6 +29,8 @@ export default function AuthScreen({ initialTab = "login", onBack }) {
     setTab(next);
     clearError();
     setShowPassword(false);
+    const hash = next === "register" ? "#register" : "#login";
+    if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
   }
 
   function onTabKeyDown(event) {

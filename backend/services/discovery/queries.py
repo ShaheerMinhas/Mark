@@ -661,7 +661,26 @@ def build_query_plan(
     if not specs and titles:
         specs.append(QuerySpec(_compose(_quote(titles[0])), "title"))
 
-    return _dedupe(specs, max_queries)
+    return _dedupe(specs, _query_budget(f, max_queries))
+
+
+def _query_budget(filters: dict[str, Any], max_queries: int) -> int:
+    """Keep a small search from firing hundreds of queries.
+
+    Callers that pass an explicit ``max_queries`` are unchanged. A search that
+    names ``max_results`` is sized to that ask so the first page can start
+    before the public engines rate-limit the worker.
+    """
+    if max_queries != DEFAULT_MAX_QUERIES:
+        return max_queries
+    raw = (filters or {}).get("max_results")
+    if raw in (None, ""):
+        return max_queries
+    try:
+        wanted = int(raw)
+    except (TypeError, ValueError):
+        return max_queries
+    return max(12, min(max_queries, max(12, wanted // 4)))
 
 
 def second_page(spec: QuerySpec) -> QuerySpec:

@@ -67,6 +67,9 @@ def _fetch(url: str, host: str, *, timeout: float = 12.0) -> bytes:
         )
 
 
+_robots_inflight: dict[tuple[str, str], threading.Event] = {}
+
+
 def _robots_allow(host: str, path: str) -> bool:
     key = (host, path)
     now = time.monotonic()
@@ -74,21 +77,38 @@ def _robots_allow(host: str, path: str) -> bool:
         cached = _robots_cache.get(key)
         if cached and cached[0] > now:
             return cached[1]
+        waiter = _robots_inflight.get(key)
+        if waiter is None:
+            waiter = threading.Event()
+            _robots_inflight[key] = waiter
+            leader = True
+        else:
+            leader = False
+    if not leader:
+        waiter.wait(timeout=8)
+        with _lock:
+            cached = _robots_cache.get(key)
+            return bool(cached and cached[1])
     try:
-        body = _fetch(f"https://{host}/robots.txt", host, timeout=5.0)
-    except (SsrfError, TimeoutError, OSError):
-        allowed = False
-    else:
-        text = body.decode("utf-8", errors="replace").lower()
-        if not text.strip():
-            allowed = False
-        elif "disallow: /" in text and f"allow: {path}" not in text and "allow: /" not in text:
+        try:
+            body = _fetch(f"https://{host}/robots.txt", host, timeout=5.0)
+        except (SsrfError, TimeoutError, OSError):
             allowed = False
         else:
-            allowed = True
-    with _lock:
-        _robots_cache[key] = (now + _ROBOTS_TTL_SECONDS, allowed)
-    return allowed
+            text = body.decode("utf-8", errors="replace").lower()
+            if not text.strip():
+                allowed = False
+            elif "disallow: /" in text and f"allow: {path}" not in text and "allow: /" not in text:
+                allowed = False
+            else:
+                allowed = True
+        with _lock:
+            _robots_cache[key] = (time.monotonic() + _ROBOTS_TTL_SECONDS, allowed)
+        return allowed
+    finally:
+        with _lock:
+            _robots_inflight.pop(key, None)
+        waiter.set()
 
 
 def _result_url(href: str) -> str:
@@ -272,5 +292,6 @@ def reset_pinned_state_for_tests() -> None:
     global _ddg_skip_until, _yahoo_skip_until
     with _lock:
         _robots_cache.clear()
+        _robots_inflight.clear()
         _ddg_skip_until = 0.0
         _yahoo_skip_until = 0.0

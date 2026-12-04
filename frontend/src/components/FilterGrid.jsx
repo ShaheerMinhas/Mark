@@ -87,7 +87,7 @@ export default function FilterGrid({ filterDefs, values, onChange }) {
               <input
                 id={`f-${key}`}
                 type="checkbox"
-                checked={values[key] ?? def.default !== false}
+                checked={Boolean(values[key] ?? def.default)}
                 onChange={(e) => setValue(key, e.target.checked)}
               />
             )}

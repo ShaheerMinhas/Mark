@@ -105,12 +105,12 @@ class SearchFilters(BaseModel):
     income_level: str = ""
     gender: str = ""
     seniority: str = ""
-    age_min: Optional[int] = Field(default=25, ge=13, le=100)
-    age_max: Optional[int] = Field(default=45, ge=13, le=100)
+    age_min: Optional[int] = Field(default=None, ge=13, le=100)
+    age_max: Optional[int] = Field(default=None, ge=13, le=100)
     language: str = ""
-    max_results: int = Field(default=2000, ge=10, le=10000)
-    active_only: bool = True
-    business_only: bool = True
+    max_results: int = Field(default=100, ge=10, le=10000)
+    active_only: bool = False
+    business_only: bool = False
     #: Email enrichment timing: "selected" (default), "after_discovery", "auto"
     enrichment_mode: str = "after_discovery"
     max_api_credits: Optional[int] = None
@@ -121,6 +121,13 @@ class SearchFilters(BaseModel):
     @classmethod
     def split_list_fields(cls, value: Any) -> list[str]:
         return _csv_list(value)
+
+    @field_validator("age_min", "age_max", mode="before")
+    @classmethod
+    def blank_age(cls, value: Any) -> Any:
+        if value is None or value == "":
+            return None
+        return value
 
 
 class SearchCreate(BaseModel):

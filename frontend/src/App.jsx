@@ -11,20 +11,43 @@ import CrmView from "./components/CrmView.jsx";
 import PlatformView from "./components/PlatformView.jsx";
 import AdminApp from "./components/AdminApp.jsx";
 
+function guestFromLocation() {
+  if (window.location.hash === "#register") return "auth-register";
+  if (window.location.hash === "#login") return "auth-login";
+  return "landing";
+}
+
 export default function App() {
   const { user, loading } = useAuth();
   const [view, setView] = useState("dashboard");
   const [searchPrefill, setSearchPrefill] = useState(null);
-  const [guestScreen, setGuestScreen] = useState("landing");
+  const [guestScreen, setGuestScreen] = useState(guestFromLocation);
+  const [searchMounted, setSearchMounted] = useState(false);
   const [dashboardKey, setDashboardKey] = useState(0);
   const prevView = useRef(view);
 
   useEffect(() => {
+    if (view === "search") setSearchMounted(true);
     if (view === "dashboard" && prevView.current === "search") {
       setDashboardKey((k) => k + 1);
     }
     prevView.current = view;
   }, [view]);
+
+  useEffect(() => {
+    function onHash() {
+      const next = guestFromLocation();
+      if (next !== "landing") setGuestScreen(next);
+    }
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function openAuth(screen) {
+    const hash = screen === "auth-register" ? "#register" : "#login";
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    setGuestScreen(screen);
+  }
 
   if (window.location.pathname === "/admin" || window.location.pathname.startsWith("/admin/")) {
     return <AdminApp />;
@@ -44,15 +67,18 @@ export default function App() {
     if (guestScreen === "landing") {
       return (
         <LandingPage
-          onSignIn={() => setGuestScreen("auth-login")}
-          onGetStarted={() => setGuestScreen("auth-register")}
+          onSignIn={() => openAuth("auth-login")}
+          onGetStarted={() => openAuth("auth-register")}
         />
       );
     }
     return (
       <AuthScreen
         initialTab={guestScreen === "auth-register" ? "register" : "login"}
-        onBack={() => setGuestScreen("landing")}
+        onBack={() => {
+          if (window.location.hash) window.history.pushState(null, "", window.location.pathname);
+          setGuestScreen("landing");
+        }}
       />
     );
   }
@@ -74,11 +100,13 @@ export default function App() {
           }}
         />
       )}
-      {view === "search" && (
-        <SearchView
-          prefill={searchPrefill}
-          onClearPrefill={() => setSearchPrefill(null)}
-        />
+      {searchMounted && (
+        <div hidden={view !== "search"}>
+          <SearchView
+            prefill={searchPrefill}
+            onClearPrefill={() => setSearchPrefill(null)}
+          />
+        </div>
       )}
       {view === "people" && <PeopleView />}
       {view === "crm" && <CrmView />}

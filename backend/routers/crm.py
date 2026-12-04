@@ -369,12 +369,14 @@ def list_crm_contacts(
         by_contact.setdefault(m.contact_id, []).append(m.group_id)
 
     stage_counts = {s: 0 for s in LEAD_LIFECYCLE_STAGES}
+    stage_expr = func.coalesce(CrmContact.stage, "new").label("stage_name")
     for s, cnt in (
-        base.with_entities(func.coalesce(CrmContact.stage, "new"), func.count(CrmContact.id))
-        .group_by(func.coalesce(CrmContact.stage, "new"))
+        base.with_entities(stage_expr, func.count(CrmContact.id))
+        .group_by(stage_expr)
         .all()
     ):
-        stage_counts[s] = int(cnt)
+        key = s if s in stage_counts else "new"
+        stage_counts[key] = int(cnt) if key == s else stage_counts[key] + int(cnt)
 
     total_pages = max(1, (total + page_size - 1) // page_size)
     return {

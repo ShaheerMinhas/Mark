@@ -12,7 +12,7 @@ const OPEN_STATUSES = new Set(["pending", "discovering", "filtering", "enriching
 function defaultFilterValues(filterDefs) {
   const values = {};
   for (const [key, def] of Object.entries(filterDefs || {})) {
-    if (def.type === "boolean") values[key] = def.default !== false;
+    if (def.type === "boolean") values[key] = def.default === true;
     else if (def.default != null) values[key] = def.default;
     else values[key] = "";
   }
@@ -190,6 +190,8 @@ export default function SearchView({ prefill, onClearPrefill }) {
         company_location: String(filterValues.company_location ?? "").trim(),
         industry: String(filterValues.industry ?? "").trim(),
       };
+      if (filters.age_min === "" || filters.age_min == null) delete filters.age_min;
+      if (filters.age_max === "" || filters.age_max == null) delete filters.age_max;
       // Returns immediately with a job id; the worker does the discovery.
       const created = await api("/api/searches", {
         method: "POST",

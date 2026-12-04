@@ -48,7 +48,11 @@ export default function Layout({ view, setView, children }) {
         </nav>
         <div className="app-user">
           <strong title={user.full_name}>{user.full_name}</strong>
-          <span>{user.account_type}</span>
+          <span>
+            {String(user.account_type || "")
+              .replace(/_/g, " ")
+              .replace(/\b\w/g, (letter) => letter.toUpperCase())}
+          </span>
           <button type="button" className="app-signout" onClick={logout}>
             Sign out
           </button>

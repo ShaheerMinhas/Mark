@@ -344,7 +344,7 @@ def test_total_search_failure_is_reported_as_failed(db, job, monkeypatch):
     db.refresh(job)
     assert job.status == SearchJobStatus.FAILED
     assert job.candidates_found == 0
-    assert job.error_message == "all_queries_failed"
+    assert job.error_message == "provider_rate_limited"
     # No fabricated results.
     assert db.query(LeadRecord).filter(LeadRecord.search_job_id == job.id).count() == 0
 
@@ -384,7 +384,7 @@ def test_empty_results_are_not_treated_as_failures(db, job, monkeypatch):
     assert job.status == SearchJobStatus.COMPLETED
     assert job.failed_queries == 0
     assert job.candidates_found == 0
-    assert "No candidates matched" in job.message
+    assert "No people matched" in job.message
 
 
 # --- Cancellation ---------------------------------------------------------
