@@ -400,4 +400,3 @@ def test_a_long_linkedin_slug_still_fits_the_identity_column():
     assert key and len(key) <= IDENTITY_KEY_MAX
     assert key == identity_key(linkedin_url=url.replace("de.", "www."))
     assert identity_key(linkedin_url="https://www.linkedin.com/in/anna-lind") == "li:anna-lind"
-
