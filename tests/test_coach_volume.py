@@ -400,3 +400,31 @@ def test_a_long_linkedin_slug_still_fits_the_identity_column():
     assert key and len(key) <= IDENTITY_KEY_MAX
     assert key == identity_key(linkedin_url=url.replace("de.", "www."))
     assert identity_key(linkedin_url="https://www.linkedin.com/in/anna-lind") == "li:anna-lind"
+
+
+def test_european_city_names_in_the_us_are_not_european_leads():
+    from backend.lead_finder import location_verdict
+
+    for field in (
+        "Birmingham, Alabama, United States",
+        "Hamburg, Arkansas, United States",
+        "Athens, Ohio, United States",
+        "Naples, Florida, United States",
+        "Rome, Georgia, United States",
+        "Geneva, Illinois, United States",
+    ):
+        assert location_verdict(field, "", "Europe") == "conflict", field
+    assert location_verdict("Athens, Ohio, United States", "", "Germany") == "conflict"
+    snippet = "Life Coach/Counselor/Educator. Schenectady, New York, United States70 connections."
+    assert location_verdict("", snippet, "Europe") == "conflict"
+
+
+def test_european_locations_still_match_when_a_snippet_also_names_the_us():
+    from backend.lead_finder import location_verdict
+
+    assert location_verdict("Birmingham, England, United Kingdom", "", "Europe") == "match"
+    assert location_verdict("Geneva, Switzerland", "", "Europe") == "match"
+    assert location_verdict("Hamburg, Germany", "", "Germany") == "match"
+    other_profile = "Career coach. Berlin, Germany. 500+ connections. Jane Doe. Austin, Texas, United States"
+    assert location_verdict("", other_profile, "Germany") == "match"
+    assert location_verdict("", "Coach. Paris, Île-de-France, France. 500+", "France") == "match"
