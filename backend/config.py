@@ -95,6 +95,10 @@ SEARCH_MAX_CONCURRENCY = QUERY_PARALLELISM
 ENGINE_REPLICAS = max(1, min(8, int(os.getenv("MARK_ENGINE_REPLICAS", "4"))))
 
 # Public-web email/phone lookups per enrichment batch. Independent of discovery.
+# A lookup is ~9s of mostly waiting on search engines, so two at a time meant
+# ~13 people a minute: a 1,100-lead search needed ~85 minutes, and in production
+# only 39 of 1,100 had been checked half an hour after a search finished.
+DEFAULT_ENRICHMENT_PARALLELISM = 6
 ENRICHMENT_PARALLELISM = max(
     1,
     min(
@@ -102,7 +106,7 @@ ENRICHMENT_PARALLELISM = max(
         int(
             os.getenv("ENRICHMENT_MAX_CONCURRENCY")
             or os.getenv("MARK_ENRICHMENT_PARALLELISM")
-            or "2"
+            or str(DEFAULT_ENRICHMENT_PARALLELISM)
         ),
     ),
 )
