@@ -33,12 +33,46 @@ DEFAULT_BACKENDS: tuple[tuple[str, float], ...] = (
     # Free HTML / library SERPs only. No API key is read or required.
     # Intervals are long enough that a second and third search still have room.
     ("yahoo", 6.0),
+    # Yandex's public site-search page still answers ``site:linkedin.com/in``
+    # with ~6 real profiles per query when Brave/DuckDuckGo/Startpage challenge
+    # the host. It was in the 1 December rotation that produced ~1,170 leads.
+    ("yandex", 2.5),
     ("duckduckgo", 8.0),
     ("brave", 6.0),
     ("mojeek", 6.0),
     ("startpage", 8.0),
     ("wikipedia", 5.0),
 )
+
+#: Yandex answers a throttled client with a captcha page instead of a 429.
+_YANDEX_CAPTCHA = ("showcaptcha", "smartcaptcha", "captcha-page", "checkcaptcha")
+
+
+class _YandexBlocked(Exception):
+    """Yandex served its captcha. Classified as a rate limit (429)."""
+
+    def __init__(self) -> None:
+        super().__init__("429 yandex captcha")
+
+
+def _yandex_text(query: str, page: int) -> list[dict]:
+    """Yandex site search. ``ddgs`` ships the parser but marks the engine disabled,
+    so ``DDGS(backend="yandex")`` silently searched other engines instead."""
+    from ddgs.engines.yandex import Yandex
+
+    engine = Yandex(proxy=None, timeout=int(REQUEST_TIMEOUT), verify=True)
+    payload = engine.build_payload(query, "us-en", "moderate", None, page=page)
+    html_text = engine.request(engine.search_method, engine.search_url, params=payload) or ""
+    lowered = html_text.lower()
+    if any(marker in lowered for marker in _YANDEX_CAPTCHA):
+        raise _YandexBlocked()
+    results = engine.extract_results(html_text) if html_text else []
+    return [
+        {"title": r.title or "", "href": r.href or "", "body": r.body or ""}
+        for r in results
+        if getattr(r, "href", "")
+    ]
+
 
 #: Phrases these backends use for a genuine zero-result answer, which the library
 #: raises as an exception rather than returning an empty list.
@@ -102,6 +136,8 @@ class DdgsEngine:
 
     def _query(self, client: Any, query: str, max_results: int, page: int) -> list[dict]:
         is_real_ddgs = type(client).__module__.startswith(("ddgs", "duckduckgo_search"))
+        if is_real_ddgs and self.backend == "yandex":
+            return _yandex_text(query, page)
         if is_real_ddgs:
             # Each backend hits only its own host. Calling the shared Yahoo-then-
             # DuckDuckGo helper here made every replica exhaust the same two engines.

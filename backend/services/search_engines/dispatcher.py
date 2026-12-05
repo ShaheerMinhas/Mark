@@ -24,6 +24,20 @@ from backend.services.search_engines.engines import default_engines
 logger = logging.getLogger(__name__)
 
 
+#: Answers in a row with no usable hits before a backend is tried last. Bing-backed
+#: endpoints often answer ``site:linkedin.com/in`` with unrelated pages, which the
+#: LinkedIn filter turns into an empty answer; trying them first made every query
+#: wait out their pacing before reaching an engine that actually returns profiles.
+EMPTY_STREAK_DEMOTE = 3
+
+#: Every Nth query ignores demotion, so a backend that recovers is noticed.
+PROBE_EVERY = 12
+
+
+def _backend_of(engine: Any) -> str:
+    return getattr(engine, "backend", None) or engine.name.split(":", 1)[-1].split("#", 1)[0]
+
+
 class EngineDispatcher:
     """Round-robins queries across engines, skipping benched ones."""
 
@@ -31,6 +45,17 @@ class EngineDispatcher:
         self._engines: list[Any] = list(engines) if engines is not None else default_engines()
         self._cycle = itertools.cycle(range(len(self._engines))) if self._engines else None
         self._lock = threading.Lock()
+        self._empty_streak: dict[str, int] = {}
+        self._issued = 0
+
+    def _note_answer(self, engine: Any, productive: bool) -> None:
+        backend = _backend_of(engine)
+        with self._lock:
+            self._empty_streak[backend] = 0 if productive else self._empty_streak.get(backend, 0) + 1
+
+    def demoted(self) -> list[str]:
+        with self._lock:
+            return sorted(b for b, n in self._empty_streak.items() if n >= EMPTY_STREAK_DEMOTE)
 
     @property
     def engines(self) -> list[Any]:
@@ -58,6 +83,9 @@ class EngineDispatcher:
             return []
         with self._lock:
             start = next(self._cycle) if self._cycle else 0
+            self._issued += 1
+            probe = self._issued % PROBE_EVERY == 0
+            streaks = dict(self._empty_streak)
         count = len(self._engines)
         rotated = [self._engines[(start + offset) % count] for offset in range(count)]
         healthy = [e for e in rotated if not health.is_blocked(e.name)]
@@ -81,6 +109,9 @@ class EngineDispatcher:
                 bucket = buckets.get(backend) or []
                 if bucket:
                     interleaved.append(bucket.pop(0))
+        if not probe:
+            # Stable: productive backends keep their rotation order, quiet ones go last.
+            interleaved.sort(key=lambda e: streaks.get(_backend_of(e), 0) >= EMPTY_STREAK_DEMOTE)
         return interleaved
 
     def search(
@@ -115,6 +146,7 @@ class EngineDispatcher:
 
             if response.outcome == SearchOutcome.OK:
                 health.record_success(engine.name)
+                self._note_answer(engine, True)
                 return response
 
             if response.outcome == SearchOutcome.EMPTY:
@@ -122,6 +154,7 @@ class EngineDispatcher:
                 # results does not mean the others have none. Keep looking and only
                 # report empty if every engine agrees.
                 health.record_success(engine.name)
+                self._note_answer(engine, False)
                 empty = empty or response
             else:
                 health.record_failure(engine.name, response.outcome)
