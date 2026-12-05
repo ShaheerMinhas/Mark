@@ -321,16 +321,32 @@ def test_the_engine_with_the_best_recent_yield_is_asked_first():
     assert a.calls - before_a <= 1
 
 
-def test_a_query_two_engines_agree_is_empty_stops_there():
+def test_a_query_two_proven_engines_agree_is_empty_stops_there():
     engines = []
     for name in ("a", "b", "c", "d"):
-        e = StubEngine(f"{name}#0", [empty()])
+        e = StubEngine(f"{name}#0", [ok(3), empty()])
         e.backend = name
         engines.append(e)
     d = EngineDispatcher(engines)
+    for e in engines:  # each engine proves itself once
+        d._note_answer(e, True)
+        e.calls = 1
     response = d.search("q", empty_quorum=2)
     assert response.outcome == SearchOutcome.EMPTY
-    assert sum(e.calls for e in engines) == 2
+    assert sum(e.calls for e in engines) - 4 == 2
+
+
+def test_empty_answers_from_unproven_engines_do_not_end_a_query():
+    dead = []
+    for name in ("a", "b", "c"):
+        e = StubEngine(f"{name}#0", [empty()])
+        e.backend = name
+        dead.append(e)
+    good = StubEngine("g#0", [ok(4)])
+    good.backend = "g"
+    d = EngineDispatcher([*dead, good])
+    response = d.search("q", empty_quorum=2)
+    assert response.ok
 
 
 def test_discovery_search_text_uses_the_empty_quorum(monkeypatch):

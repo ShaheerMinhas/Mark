@@ -55,12 +55,16 @@ class EngineDispatcher:
         self._lock = threading.Lock()
         self._empty_streak: dict[str, int] = {}
         self._yield: dict[str, float] = {}
+        #: Backends that have returned usable hits during this process.
+        self._proven: set[str] = set()
         self._issued = 0
 
     def _note_answer(self, engine: Any, productive: bool) -> None:
         backend = _backend_of(engine)
         with self._lock:
             self._empty_streak[backend] = 0 if productive else self._empty_streak.get(backend, 0) + 1
+            if productive:
+                self._proven.add(backend)
             prior = self._yield.get(backend, _INITIAL_YIELD)
             self._yield[backend] = prior * (1 - _YIELD_WEIGHT) + (1.0 if productive else 0.0) * _YIELD_WEIGHT
 
@@ -102,6 +106,7 @@ class EngineDispatcher:
             probe = self._issued % PROBE_EVERY == 0
             streaks = dict(self._empty_streak)
             yields = dict(self._yield)
+            proven = set(self._proven)
         count = len(self._engines)
         rotated = [self._engines[(start + offset) % count] for offset in range(count)]
         healthy = [e for e in rotated if not health.is_blocked(e.name)]
@@ -132,6 +137,8 @@ class EngineDispatcher:
                 key=lambda e: (
                     streaks.get(_backend_of(e), 0) >= EMPTY_STREAK_DEMOTE,
                     yields.get(_backend_of(e), _INITIAL_YIELD) < _QUIET_YIELD,
+                    # Tried, and never returned anything, while another backend has.
+                    bool(proven) and _backend_of(e) in yields and _backend_of(e) not in proven,
                 )
             )
         return interleaved
@@ -180,10 +187,15 @@ class EngineDispatcher:
                 health.record_success(engine.name)
                 self._note_answer(engine, False)
                 empty = empty or response
-                empties += 1
+                with self._lock:
+                    trusted = _backend_of(engine) in self._proven
+                if trusted:
+                    empties += 1
                 if empty_quorum is not None and empties >= empty_quorum:
-                    # Enough engines agree there is nothing; walking the rest of
-                    # the pool only waits out every other host's pacing.
+                    # Enough engines that do return profiles agree there is
+                    # nothing; walking the rest of the pool only waits out every
+                    # other host's pacing. An empty answer from a backend that has
+                    # never returned anything does not count.
                     return empty
             else:
                 health.record_failure(engine.name, response.outcome)
