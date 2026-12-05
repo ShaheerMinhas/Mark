@@ -375,3 +375,18 @@ def test_an_engine_that_misses_half_the_time_goes_after_a_reliable_one():
     d._issued = 1  # not a probe turn
     order = [e.name for e in d._ordered_for_next_query()]
     assert order[0] == "steady#0"
+
+
+def test_once_an_engine_misses_proven_engines_go_before_untried_ones():
+    missed = StubEngine("missed#0", [empty()])
+    missed.backend = "missed"
+    proven = StubEngine("proven#0", [ok(3)])
+    proven.backend = "proven"
+    untried = [StubEngine(f"u{i}#0", [empty()]) for i in range(3)]
+    for i, e in enumerate(untried):
+        e.backend = f"u{i}"
+    d = EngineDispatcher([*untried, missed, proven])
+    d._note_answer(missed, False)
+    d._note_answer(proven, True)
+    d._issued = 1
+    assert d._ordered_for_next_query()[0].name == "proven#0"

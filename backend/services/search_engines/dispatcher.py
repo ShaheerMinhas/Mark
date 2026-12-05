@@ -113,6 +113,7 @@ class EngineDispatcher:
             yields = dict(self._yield)
             misses = dict(self._miss)
             proven = set(self._proven)
+            some_missed = any(value > 0 for value in misses.values())
         count = len(self._engines)
         rotated = [self._engines[(start + offset) % count] for offset in range(count)]
         healthy = [e for e in rotated if not health.is_blocked(e.name)]
@@ -148,6 +149,10 @@ class EngineDispatcher:
                     # A backend that rarely misses goes ahead of one that misses
                     # half the time; backends with similar miss rates keep rotating.
                     int(misses.get(_backend_of(e), 0.0) / 0.25),
+                    # Once some backend has missed, ones that have returned profiles
+                    # go ahead of untried ones; those are explored on probe turns
+                    # instead of making every parallel query wait out their pacing.
+                    some_missed and _backend_of(e) not in proven,
                 )
             )
         return interleaved
@@ -171,6 +176,7 @@ class EngineDispatcher:
             return SearchResponse(SearchOutcome.EMPTY, detail="blank query")
 
         candidates = self._ordered_for_next_query()
+        logger.debug("event=engine.order engines=%s", ",".join(e.name for e in candidates[:5]))
         if not candidates:
             return SearchResponse(SearchOutcome.ERROR, detail="no_engines_configured")
 
