@@ -174,6 +174,8 @@ python -m backend.discovery_worker
 
 `GET /api/health` reports database reachability and the discovery worker heartbeat. The heartbeat is a database row, not the planner lease. No heartbeat means the worker status is `unknown`. SIGTERM asks the discovery worker to record `stopping` and leave the loop. A crashed job stays leased until the lease expires, then another worker can claim it. Do not run more than one discovery worker on SQLite.
 
+Redeploy **web** and **worker** together after this release. Startup runs the schema migration, including a backfill of leads that already have a LinkedIn profile or a name and company. No new environment variable or paid API key is required. Leave `OPENAI_API_KEY`, Hunter, Tomba, Serper, SerpAPI, Google CSE, and Brave API unset. Optional knobs, with safe defaults: `MARK_SEARCH_ENGINES` (yahoo,duckduckgo,brave,mojeek,startpage,wikipedia), `MARK_ENRICHMENT_PARALLELISM` (default 2).
+
 ## Backup and restore
 
 Take a Postgres dump before a schema upgrade or a retention run:

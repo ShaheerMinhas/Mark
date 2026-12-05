@@ -209,7 +209,9 @@ def _ensure_indexes(bind=None) -> None:
 def upgrade_database(bind=None) -> None:
     """Bring a fresh or already-populated database up to the current schema.
 
-    Safe to run more than once. Does not copy private leads into the shared cache.
+    Safe to run more than once. A lead that is only a name and an email is not
+    copied into the shared cache. A lead with a LinkedIn profile, or a name and
+    company, is published.
     """
     from backend import models  # noqa: F401
 

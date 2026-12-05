@@ -1,8 +1,8 @@
 """Versioned schema steps.
 
 ``create_all`` builds missing tables. It does not add columns to tables that
-already exist, and it does not remember what ran. These steps do. Existing
-workspace rows are never copied into the shared cache.
+already exist, and it does not remember what ran. These steps do. A name-and-email row with no public identity is not copied
+into the shared cache. A lead with a LinkedIn profile, or a name and a company, is.
 """
 
 from __future__ import annotations
@@ -148,6 +148,18 @@ def _step_search_backends(bind) -> None:
         session.close()
 
 
+def _step_public_backfill(bind) -> None:
+    """Publish leads that already have a public identity. Name-only rows stay private."""
+    session = Session(bind=bind)
+    try:
+        from backend.services.global_cache.publish import backfill_public_cache
+
+        backfill_public_cache(session)
+        session.commit()
+    finally:
+        session.close()
+
+
 def _step_distribution(bind) -> None:
     """Allocation tables. Existing workspace leads are not deleted or copied into new people."""
     from backend.services.discovery_engine.distribution import backfill_from_existing_leads, ensure_policy
@@ -167,6 +179,7 @@ STEPS: tuple[tuple[int, str, object], ...] = (
     (4, "enrichment_budgets", _step_budgets),
     (5, "lead_distribution", _step_distribution),
     (6, "linkedin_search_backends", _step_search_backends),
+    (7, "interactive_public_backfill", _step_public_backfill),
 )
 
 

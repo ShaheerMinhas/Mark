@@ -267,6 +267,111 @@ def _search_duckduckgo(query: str) -> list[dict[str, str]]:
         return []
 
 
+BRAVE_HOST = "search.brave.com"
+MOJEEK_HOST = "www.mojeek.com"
+STARTPAGE_HOST = "www.startpage.com"
+WIKI_HOST = "en.wikipedia.org"
+_EXTRA_COOLDOWN_SECONDS = 10 * 60
+_extra_skip_until: dict[str, float] = {}
+_BLOCK_PAGE = re.compile(
+    r"captcha|unusual traffic|access denied|rate limit|cf-browser-verification|cf-challenge",
+    re.I,
+)
+_ANCHOR = re.compile(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', re.I | re.S)
+
+
+def _host_allowed(host: str) -> bool:
+    with _lock:
+        return time.monotonic() >= _extra_skip_until.get(host, 0.0)
+
+
+def _note_host_block(host: str) -> None:
+    with _lock:
+        _extra_skip_until[host] = time.monotonic() + _EXTRA_COOLDOWN_SECONDS
+
+
+def parse_result_anchors(page: str, *, skip_hosts: tuple[str, ...]) -> list[dict[str, str]]:
+    """Pull result anchors out of a simple HTML SERP. The engine's own links are skipped."""
+    if _BLOCK_PAGE.search(page or ""):
+        return []
+    hits: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for href, inner in _ANCHOR.findall(page or ""):
+        url = _result_url(href)
+        title = re.sub(r"\s+", " ", _TAG.sub(" ", unescape(inner))).strip()
+        if not url or not title or url in seen:
+            continue
+        if any(host and host in url for host in skip_hosts):
+            continue
+        seen.add(url)
+        hits.append({"title": title, "href": url, "body": ""})
+        if len(hits) >= 15:
+            break
+    return hits
+
+
+def _search_simple(query: str, *, page: int, host: str, path: str, url: str) -> list[dict[str, str]]:
+    if not _host_allowed(host) or not _robots_allow(host, path):
+        return []
+    try:
+        page_html = _decode_page(_fetch(url, host, timeout=12.0))
+    except (SsrfError, TimeoutError, OSError):
+        _note_host_block(host)
+        return []
+    if _BLOCK_PAGE.search(page_html):
+        _note_host_block(host)
+        return []
+    return parse_result_anchors(page_html, skip_hosts=(host,))
+
+
+def search_backend(backend: str, query: str, *, max_results: int, page: int) -> list[dict[str, str]]:
+    """One free HTML engine. An unknown backend returns nothing and does not call Yahoo."""
+    if _disabled() or not (query or "").strip():
+        return []
+    name = (backend or "").split("#", 1)[0].lower()
+    quoted = quote_plus(query)
+    start = max(0, (max(page, 1) - 1) * 10)
+    if name in {"yahoo", "yahoo_jp"}:
+        hits = _search_yahoo(query, page=page)
+    elif name in {"duckduckgo", "ddg"}:
+        hits = _search_duckduckgo(query)
+    elif name == "brave":
+        hits = _search_simple(
+            query,
+            page=page,
+            host=BRAVE_HOST,
+            path="/search",
+            url=f"https://{BRAVE_HOST}/search?q={quoted}&offset={start}",
+        )
+    elif name == "mojeek":
+        hits = _search_simple(
+            query,
+            page=page,
+            host=MOJEEK_HOST,
+            path="/search",
+            url=f"https://{MOJEEK_HOST}/search?q={quoted}&s={start}",
+        )
+    elif name == "startpage":
+        hits = _search_simple(
+            query,
+            page=page,
+            host=STARTPAGE_HOST,
+            path="/sp/search",
+            url=f"https://{STARTPAGE_HOST}/sp/search?query={quoted}&page={max(page, 1)}",
+        )
+    elif name == "wikipedia":
+        hits = _search_simple(
+            query,
+            page=page,
+            host=WIKI_HOST,
+            path="/w/index.php",
+            url=f"https://{WIKI_HOST}/w/index.php?search={quoted}",
+        )
+    else:
+        hits = []
+    return hits[:max_results]
+
+
 def pinned_search(query: str, *, max_results: int, page: int) -> list[dict[str, str]]:
     """One or two pinned SERP requests. Result URLs are returned, not fetched."""
     if _disabled() or not (query or "").strip():
@@ -295,3 +400,4 @@ def reset_pinned_state_for_tests() -> None:
         _robots_inflight.clear()
         _ddg_skip_until = 0.0
         _yahoo_skip_until = 0.0
+        _extra_skip_until.clear()

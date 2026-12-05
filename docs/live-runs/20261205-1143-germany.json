@@ -1,0 +1,401 @@
+{
+  "case": "germany",
+  "name": "Career coaches in Germany",
+  "prompt": "career coaches in Germany",
+  "filters": {
+    "job_titles": [
+      "Career Coach"
+    ],
+    "location": "Germany",
+    "max_results": 500
+  },
+  "job_id": 1,
+  "status": "completed",
+  "message": "705 candidates found \u00b7 466 relevant leads",
+  "elapsed_seconds": 550.1,
+  "queries_planned": 252,
+  "queries_succeeded": 252,
+  "queries_failed": 0,
+  "query_run_status": {
+    "succeeded": 237,
+    "empty": 15
+  },
+  "query_errors": {},
+  "candidates": 705,
+  "qualified_leads": 466,
+  "lead_rows": 466,
+  "cache_served": 0,
+  "leads_in_global_people": 466,
+  "global_people_before": 0,
+  "global_people_after": 466,
+  "rejections": {
+    "below_minimum_score": 83,
+    "title_mismatch": 145,
+    "location_mismatch": 11
+  },
+  "engine_ok": {
+    "yandex": 234,
+    "yahoo": 3
+  },
+  "engine_empty": {
+    "yandex": 14,
+    "wikipedia": 1
+  },
+  "engine_failed": {
+    "mojeek": {
+      "error": 12
+    }
+  },
+  "engine_answers": {
+    "yahoo": {
+      "empty": 25,
+      "ok": 3
+    },
+    "yandex": {
+      "ok": 234,
+      "empty": 41
+    },
+    "startpage": {
+      "empty": 12
+    },
+    "wikipedia": {
+      "empty": 15
+    },
+    "duckduckgo": {
+      "empty": 11
+    },
+    "brave": {
+      "empty": 14
+    },
+    "mojeek": {
+      "error": 12
+    }
+  },
+  "engine_health": {
+    "yahoo#0": {
+      "successes": 24,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo": {
+      "successes": 28,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo#1": {
+      "successes": 4,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#0": {
+      "successes": 232,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex": {
+      "successes": 275,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#1": {
+      "successes": 43,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#0": {
+      "successes": 4,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo": {
+      "successes": 11,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#1": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#0": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave": {
+      "successes": 14,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#1": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "mojeek#0": {
+      "successes": 0,
+      "failures": 1,
+      "strikes": 2,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "mojeek": {
+      "successes": 0,
+      "failures": 0,
+      "strikes": 4,
+      "blocked_for": 147.5,
+      "last_outcome": "error"
+    },
+    "mojeek#1": {
+      "successes": 0,
+      "failures": 2,
+      "strikes": 1,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "startpage#0": {
+      "successes": 9,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage": {
+      "successes": 12,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage#1": {
+      "successes": 3,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#0": {
+      "successes": 12,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia": {
+      "successes": 15,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#1": {
+      "successes": 3,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    }
+  },
+  "finished_at": "2026-12-05T11:43:55",
+  "samples": [
+    {
+      "name": "Annika Harloff",
+      "headline": null,
+      "company": "International Mind",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/annika-harloff"
+    },
+    {
+      "name": "Ronald Witt",
+      "headline": null,
+      "company": "estamator - Witt Brothers Inc.",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/ronald-witt-57b42119"
+    },
+    {
+      "name": "Julia Velder",
+      "headline": null,
+      "company": "Bunte Impulse",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/julia-velder"
+    },
+    {
+      "name": "Angela Neumann",
+      "headline": null,
+      "company": "www.reisezudir.net",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/angela-neumann-364b8348"
+    },
+    {
+      "name": "Timo Dyga",
+      "headline": null,
+      "company": "Kids & Co",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/timo-dyga-878071120"
+    },
+    {
+      "name": "Antonia Hafner",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/antonia-hafner-275a5524"
+    },
+    {
+      "name": "Christiane Wagner",
+      "headline": "Allianz Partners",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/christiane-wagner"
+    },
+    {
+      "name": "Tom Eller",
+      "headline": null,
+      "company": "luca",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/tom-eller-383271113"
+    },
+    {
+      "name": "Claudia Barthel",
+      "headline": null,
+      "company": "Berufliche Neuorientierung",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/claudia-barthel-9054a952"
+    },
+    {
+      "name": "Andrea Grubbe-Wolf",
+      "headline": "Coaching & Beratung",
+      "company": "Hypnose",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/andrea-grubbe-wolf-83a693173"
+    },
+    {
+      "name": "Maxie Marcks",
+      "headline": null,
+      "company": "Berufliche Neuorientierung",
+      "location": "Hamburg",
+      "linkedin_url": "https://www.linkedin.com/in/maxie-marcks-a6020888"
+    },
+    {
+      "name": "Helin Firat",
+      "headline": null,
+      "company": "ValueNet Group",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/helin-firat-746b1a220"
+    },
+    {
+      "name": "Christian Berthold",
+      "headline": null,
+      "company": "Berthold Beratung",
+      "location": "Berlin",
+      "linkedin_url": "https://www.linkedin.com/in/christian-berthold"
+    },
+    {
+      "name": "Michael Poulter",
+      "headline": "CPA Centric District Manager",
+      "company": "ADP",
+      "location": "Morristown, NJ",
+      "linkedin_url": "https://www.linkedin.com/in/michael-poulter-3727491b4"
+    },
+    {
+      "name": "Sabine Stelzer",
+      "headline": null,
+      "company": "Berufliche Neuorientierung",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sabinestelzer"
+    },
+    {
+      "name": "Wolfgang Baum\u00fcller",
+      "headline": "Jobcoach . Coach . Dozent . Controller",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/wolfgang-baum\u00fcller-9ab587168"
+    },
+    {
+      "name": "Denny G\u00fcrth",
+      "headline": null,
+      "company": "Berufliche Neuorientierung",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/denny-guerth"
+    },
+    {
+      "name": "Tobias H\u00f6rmann",
+      "headline": null,
+      "company": "Bedarfsorientiertes Jobcoaching",
+      "location": "Berlin",
+      "linkedin_url": "https://www.linkedin.com/in/tobias-h\u00f6rmann-24281313b"
+    },
+    {
+      "name": "Caroline Hemsing",
+      "headline": "CAROLINE HEMSING training & coaching",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/caroline-hemsing"
+    },
+    {
+      "name": "Robert Steinbinder",
+      "headline": null,
+      "company": "Teltonika",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/robert-steinbinder"
+    },
+    {
+      "name": "Peggy Moritz",
+      "headline": null,
+      "company": "GM - SAP",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/peggy-moritz-849468113"
+    },
+    {
+      "name": "Dein Karriere Coach Doreen",
+      "headline": "Bunke - Karriere Coaching",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/dein-karriere-coach-doreen-bunke-432268118"
+    },
+    {
+      "name": "Barbara Majowski",
+      "headline": null,
+      "company": "Freiberuflich",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/barbara-majowski-80980558"
+    },
+    {
+      "name": "Janine K\u00fchlcke",
+      "headline": null,
+      "company": "Ritz Instrument Transformers",
+      "location": "Greater Nuremberg Metropolitan Area",
+      "linkedin_url": "https://www.linkedin.com/in/janine-k\u00fchlcke-b7014128"
+    },
+    {
+      "name": "Sigrid Kl\u00f6tzer",
+      "headline": "kloetzer coaching",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sigrid-kl\u00f6tzer-2b27a239"
+    }
+  ]
+}

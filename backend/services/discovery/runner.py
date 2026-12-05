@@ -54,8 +54,18 @@ MAX_PAGES_PER_QUERY = 5
 #: candidates that were not already in the pool.
 NEW_CANDIDATE_THRESHOLD = 2
 
-#: Consecutive rate-limit responses before discovery stops asking.
-RATE_LIMIT_STREAK_LIMIT = 5
+#: Backstop only. A rate-limited query has already been offered to every healthy
+#: engine, and each engine benches itself, so one throttled host no longer stops
+#: a search: discovery pauses when *every* engine is cooling down (see
+#: ``_wait_for_an_engine``). This count only guards against a dispatcher that
+#: cannot report health (tests, a single custom engine).
+RATE_LIMIT_STREAK_LIMIT = 25
+
+#: When every engine is cooling, wait for the first one to come back if that is
+#: soon, instead of pausing the whole search. Bounded per wait and per search.
+COOLING_WAIT_MAX_SECONDS = 75.0
+COOLING_WAIT_BUDGET_SECONDS = 300.0
+_COOLING_POLL_SECONDS = 5.0
 
 #: Attempts per query before giving up on it. Rate limits and timeouts are
 #: transient — on live runs more than half the queries failed this way, and
@@ -268,6 +278,45 @@ def _accept_failure(
     return retryable
 
 
+def _soonest_engine_seconds() -> float:
+    from backend.services.search_engines import dispatcher as engine_dispatcher
+    from backend.services.search_engines import health
+
+    names = engine_dispatcher.engine_names()
+    if not names:
+        return 0.0
+    return min(health.retry_after(name) for name in names)
+
+
+def _wait_for_an_engine(db: Session, job: SearchJob, waited: float) -> float:
+    """Wait for the first engine to leave its cooldown. Returns seconds waited.
+
+    Returns 0 when the wait would be too long or the search's wait budget is
+    spent; the caller then pauses the search with its results saved.
+    """
+    soonest = _soonest_engine_seconds()
+    remaining_budget = COOLING_WAIT_BUDGET_SECONDS - waited
+    if soonest <= 0 or soonest > COOLING_WAIT_MAX_SECONDS or soonest > remaining_budget:
+        return 0.0
+    job.message = (
+        f"All public search engines are cooling down. Continuing in about {int(soonest) + 1}s…"
+    )
+    db.commit()
+    slept = 0.0
+    while slept < soonest + 0.5:
+        search_state.check_cancelled(db, job)
+        step = min(_COOLING_POLL_SECONDS, soonest + 0.5 - slept)
+        time.sleep(step)
+        slept += step
+    return slept
+
+
+def _other_engine_available() -> bool:
+    from backend.services.search_engines import dispatcher as engine_dispatcher
+
+    return bool(engine_dispatcher.engine_names()) and not engine_dispatcher.all_cooling()
+
+
 def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) -> None:
     """Execute discovery and qualification for one SearchJob."""
     if search_state.is_terminal(job):
@@ -341,12 +390,36 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
     attempted = 0
     tries: dict[str, int] = {}
     width = max(1, QUERY_PARALLELISM)
+    cooling = False
+    cooling_waited = 0.0
 
     try:
         while pending:
             if writer.known_count >= max_candidates:
                 break
             search_state.check_cancelled(db, job)
+            from backend.services.search_engines import dispatcher as engine_dispatcher
+
+            if engine_dispatcher.all_cooling():
+                waited = _wait_for_an_engine(db, job, cooling_waited)
+                if waited:
+                    cooling_waited += waited
+                    continue
+                cooling = True
+                log_event(
+                    logger,
+                    "discovery.engines_cooling",
+                    level=logging.WARNING,
+                    trace_id=job.trace_id,
+                    search_id=job.id,
+                    remaining=len(pending),
+                )
+                job.message = (
+                    "Public search engines are cooling down. "
+                    "Results found so far are saved. Resume this search in a few minutes to continue."
+                )
+                db.commit()
+                break
 
             batch: list[QuerySpec] = []
             while pending and len(batch) < width:
@@ -460,7 +533,8 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
                 search_state.bump(db, job, failed_queries=1, errors_count=1)
                 if response.outcome == SearchOutcome.RATE_LIMITED:
                     rate_limit_streak += 1
-                if rate_limit_streak >= RATE_LIMIT_STREAK_LIMIT:
+                if rate_limit_streak >= RATE_LIMIT_STREAK_LIMIT and not _other_engine_available():
+                    cooling = True
                     log_event(
                         logger,
                         "discovery.rate_limit_stop",
@@ -479,13 +553,15 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
                     filters=filters,
                 )
                 promoted_now = promote_qualified(db, job)
-                job.qualified_leads = promoted_now
-                job.message = f"{writer.known_count} candidates found · {promoted_now} relevant leads"
+                job.qualified_leads = max(int(job.qualified_leads or 0), promoted_now)
+                job.message = f"{writer.known_count} candidates found · {job.qualified_leads} relevant leads"
                 db.commit()
             if stop:
                 break
 
     except search_state.SearchCancelled:
+        # People already qualified before Stop still belong in the shared cache.
+        _publish_qualified(db, job)
         search_state.finish(
             db,
             job,
@@ -509,10 +585,10 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
         duration_ms=discovery_ms,
     )
 
-    _qualify_and_finish(db, job, discovery_ms=discovery_ms)
+    _qualify_and_finish(db, job, discovery_ms=discovery_ms, cooling=cooling)
 
 
-def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> None:
+def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int, cooling: bool = False) -> None:
     search_state.begin_stage(
         db, job, SearchJobStatus.FILTERING, "qualification", message="Scoring candidates…"
     )
@@ -524,7 +600,8 @@ def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> No
         filters=dict(job.filters or {}),
     )
     promoted = promote_qualified(db, job)
-    job.qualified_leads = promoted
+    job.qualified_leads = max(int(job.qualified_leads or 0), promoted)
+    _publish_qualified(db, job)
     job.emails_found = (
         db.query(LeadRecord)
         .filter(LeadRecord.search_job_id == job.id, LeadRecord.email.isnot(None))
@@ -566,13 +643,14 @@ def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> No
         "Broaden the place or title, and leave Active LinkedIn and "
         "Business-associated off unless you need them."
     )
-    if discovered == 0 and (rate_limited or succeeded == 0):
-        if rate_limited:
+    if discovered == 0 and (cooling or rate_limited or succeeded == 0):
+        if cooling or rate_limited:
             message = (
-                "The public search providers are rate-limiting this search. "
-                "Wait a few minutes and try again. " + broaden
+                "Public search engines are cooling down, so this search paused before it found anyone. "
+                "Results are not invented. Resume in a few minutes, or broaden the place or title. "
+                + broaden
             )
-            error_message = "provider_rate_limited"
+            error_message = "engines_cooling" if cooling else "provider_rate_limited"
         else:
             message = (
                 "The public search engine did not respond. Wait a moment and try again — "
@@ -598,12 +676,19 @@ def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> No
     else:
         summary = "No people matched that prompt. " + broaden
 
-    if failed and succeeded:
+    if cooling or (rate_limited and promoted):
+        summary += (
+            " Public search engines are cooling down. These leads are saved. "
+            "Resume the search in a few minutes to continue."
+        )
+    if cooling or (failed and succeeded):
         search_state.finish(
             db,
             job,
             SearchJobStatus.PARTIALLY_COMPLETED,
-            message=f"{summary} · {failed} of {failed + succeeded} queries failed",
+            message=f"{summary} · {failed} of {failed + succeeded} queries failed"
+            if failed
+            else summary,
         )
     else:
         search_state.finish(db, job, SearchJobStatus.COMPLETED, message=summary)
@@ -612,6 +697,16 @@ def _qualify_and_finish(db: Session, job: SearchJob, *, discovery_ms: int) -> No
         job.message = f"{job.message} · {int(job.cache_served)} from the shared cache"
         db.commit()
     _maybe_enqueue_enrichment(db, job)
+
+
+def _publish_qualified(db: Session, job: SearchJob) -> None:
+    """Copy this search's public people into the shared cache. CRM fields stay private."""
+    try:
+        from backend.services.global_cache.publish import publish_search
+
+        publish_search(db, job)
+    except Exception:
+        logger.exception("shared cache publish failed for search %s", job.id)
 
 
 def _maybe_enqueue_enrichment(db: Session, job: SearchJob) -> None:

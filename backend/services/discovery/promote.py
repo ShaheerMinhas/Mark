@@ -121,6 +121,7 @@ def promote_qualified(db: Session, job: SearchJob) -> int:
                 profile_url=candidate.linkedin_url or "",
                 name=candidate.name or "",
                 domain="",
+                company=candidate.company or "",
             )
             if canonical is not None:
                 decision = try_allocate(

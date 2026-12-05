@@ -49,6 +49,17 @@ _NOT_PLACE = re.compile(
     r"india|pakistan|brazil|brasil|australia|germany|china|mexico|spain)$"
 )
 _CITY_WORDS = re.compile(r"^[A-Z][a-z]+(?:[ -][A-Z][a-z]+){0,2}$")
+_SCHOOL_NEAR = re.compile(
+    r"(?i)\b(university|college|school|hec|insead|alumni|education|campus|faculty|école|ecole|academy)\b"
+)
+# A given name immediately before a city ("Dan Berlin"), not a company suffix ("AB. Stockholm").
+_NAME_BEFORE = re.compile(r"(?<![A-Za-z])[A-Z][a-z]{2,}\s+$")
+
+
+def _school_or_name_before(text: str, start: int) -> bool:
+    """A city token glued to a school or a given name is not a location field."""
+    prefix = text[max(0, start - 32):start]
+    return bool(_SCHOOL_NEAR.search(prefix) or _NAME_BEFORE.search(prefix))
 
 
 def _clean_location(raw: str) -> str:
@@ -97,7 +108,7 @@ def extract_profile_geo(text: str) -> str:
         if cleaned:
             return cleaned
     match = _INTL_GEO_RE.search(text)
-    if match:
+    if match and not _school_or_name_before(text, match.start(1)):
         cleaned = _clean_location(match.group(1))
         if cleaned:
             return cleaned
@@ -112,7 +123,7 @@ def extract_profile_geo(text: str) -> str:
         if cleaned:
             return cleaned
     match = _STANDALONE_CITY.search(text)
-    if match:
+    if match and not _school_or_name_before(text, match.start(1)):
         cleaned = _clean_location(match.group(1))
         if cleaned:
             return cleaned

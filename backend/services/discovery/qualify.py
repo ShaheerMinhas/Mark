@@ -18,9 +18,10 @@ from backend.lead_finder import (
     _activity_status,
     _as_list,
     _business_associated,
-    _hit_matches_location,
     _query_job_titles,
     location_conflicts,
+    location_verdict,
+    person_location_matches,
     _hit_matches_terms,
     _hit_matches_titles,
     _has_marketing_cue,
@@ -62,6 +63,9 @@ SECTOR_MATCH_BONUS = 0.06
 SECTOR_MISS_PENALTY = 0.18
 LOCATION_MATCH_BONUS = 0.04
 LOCATION_MISS_PENALTY = 0.15
+#: The query already named the place, so a profile that simply does not state
+#: one (common in SERP snippets) is a weak miss for a region or country search.
+LOCATION_UNSTATED_PENALTY = 0.06
 ROLE_FOCUS_MISS_PENALTY = 0.10
 INACTIVE_PENALTY = 0.05
 #: A failed company parse is a gap in our data, not evidence the person is wrong.
@@ -138,20 +142,10 @@ class Criteria:
         )
 
 
-def _mentions_nearby_place(places: Sequence[str], *texts: str) -> bool:
-    """True when any expanded city for the requested country appears in the text.
+def _looks_like_place(field: str) -> bool:
+    from backend.lead_finder import _looks_like_location
 
-    A profile in Gothenburg satisfies a search for Sweden; the base location
-    matcher only compares against the country string the user typed.
-    """
-    if not places:
-        return False
-    haystack = " ".join(t for t in texts if t).lower()
-    if not haystack:
-        return False
-    return any(
-        re.search(rf"\b{re.escape(place.lower())}\b", haystack) for place in places
-    )
+    return _looks_like_location(field)
 
 
 def _mentions_requested_company(companies: Sequence[str], *texts: str) -> bool:
@@ -214,22 +208,45 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     matched["sector"] = _matches_sector(
         criteria.sector_terms, name=person, company=company, role=role, body=body
     )
-    matched["location"] = _hit_matches_location(
-        haystack_title,
-        body,
-        candidate.location or "",
-        location=criteria.location,
-        prompt=criteria.prompt,
-        company=company,
-    ) or _mentions_nearby_place(
-        criteria.nearby_places, candidate.location or "", haystack_title, body
-    )
-    if location_conflicts(
-        f"{haystack_title} {body} {candidate.location or ''} {company}",
-        criteria.location,
-        criteria.prompt,
-    ):
-        return False, RejectionReason.LOCATION_MISMATCH, matched
+    # A filled-in location has to be the place asked for. A surname or a school
+    # ("Dan Berlin", "HEC Paris") does not count, and a different city is rejected.
+    # An empty location is a penalty, not a match: many snippets never state a city.
+    field = (candidate.location or "").strip()
+    place_requested = bool((criteria.location or "").strip()) or criteria.wants_us
+    location_unstated = False
+    if criteria.location.strip() and not criteria.wants_us:
+        # Region and country searches: the field decides when it names a place;
+        # otherwise the headline/snippet may, and only a clearly different place
+        # rejects. "Coach · Bavaria" or a blank field no longer sinks a lead the
+        # place-scoped query found.
+        verdict = location_verdict(
+            field,
+            f"{role} {company} {body}",
+            criteria.location,
+            criteria.prompt,
+            person=person,
+        )
+        matched["location_verdict"] = verdict
+        if verdict == "conflict":
+            return False, RejectionReason.LOCATION_MISMATCH, matched
+        if verdict == "unknown" and field and _looks_like_place(field):
+            # A stated place we cannot place inside the area: keep the old rule.
+            return False, RejectionReason.LOCATION_MISMATCH, matched
+        matched["location"] = verdict == "match"
+        location_unstated = verdict == "unknown"
+    else:
+        # A filled-in location has to be the place asked for. A surname or a school
+        # ("Dan Berlin", "HEC Paris") does not count, and a different city is rejected.
+        # An empty location is a penalty, not a match: many snippets never state a city.
+        matched["location"] = bool(field) and person_location_matches(
+            field,
+            criteria.location,
+            criteria.prompt,
+        )
+        if field and place_requested and not matched["location"]:
+            return False, RejectionReason.LOCATION_MISMATCH, matched
+        if location_conflicts(field, criteria.location, criteria.prompt):
+            return False, RejectionReason.LOCATION_MISMATCH, matched
     matched["company_match"] = (
         _mentions_requested_company(
             criteria.companies, company, haystack_title, body, candidate.location or ""
@@ -261,7 +278,10 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     score += activity_boost
     soft = 0.0
     soft += SECTOR_MATCH_BONUS if matched["sector"] else -SECTOR_MISS_PENALTY
-    soft += LOCATION_MATCH_BONUS if matched["location"] else -LOCATION_MISS_PENALTY
+    if matched["location"]:
+        soft += LOCATION_MATCH_BONUS
+    else:
+        soft -= LOCATION_UNSTATED_PENALTY if location_unstated else LOCATION_MISS_PENALTY
     if criteria.companies:
         soft += COMPANY_MATCH_BONUS if matched["company_match"] else -COMPANY_MISS_PENALTY
     if not matched["role_focus"]:

@@ -36,7 +36,7 @@ from backend.services.jobqueue import queue
 
 logger = logging.getLogger(__name__)
 
-BATCH_SIZE = 32
+BATCH_SIZE = 4
 
 #: How long a lead that hit a provider rate limit waits before being retried.
 RATE_LIMIT_BACKOFF_MINUTES = 15
@@ -283,12 +283,68 @@ def _refresh_summary(lead: LeadRecord, job: SearchJob) -> None:
         lead.ai_description = shaped["ai_description"]
 
 
+def _remember_lead(db: Session, lead: LeadRecord) -> None:
+    """Publish a public email or phone onto the shared person. Failures stay on the lead."""
+    try:
+        from backend.services.global_cache.publish import publish_lead
+
+        publish_lead(db, lead)
+    except Exception:
+        logger.exception("could not update the shared cache for lead %s", lead.id)
+
+
+def _discovery_waiting(db: Session) -> bool:
+    now = datetime.utcnow()
+    return (
+        db.query(QueuedJob)
+        .filter(
+            QueuedJob.job_type == "search_discovery",
+            QueuedJob.status == QueuedJobStatus.QUEUED.value,
+            QueuedJob.available_at <= now,
+        )
+        .count()
+        > 0
+    )
+
+
+def _continue_later(db: Session, job: SearchJob) -> None:
+    """Give the worker back so a new search is not stuck behind email lookup."""
+    from backend.services.search_jobs import enqueue_enrichment
+
+    checked = int(job.enrichment_completed or 0)
+    target = int(job.qualified_leads or 0)
+    job.message = (
+        f"Looking up emails · checked {checked} of {target} people. "
+        "A new search is going first; email lookup continues after it."
+    )
+    job.current_stage = None
+    if job.status not in (SearchJobStatus.COMPLETED, SearchJobStatus.PARTIALLY_COMPLETED):
+        job.status = SearchJobStatus.COMPLETED
+    db.commit()
+    enqueue_enrichment(db, job)
+    log_event(
+        logger,
+        "enrichment.yielded",
+        trace_id=job.trace_id,
+        search_id=job.id,
+        checked=checked,
+        target=target,
+    )
+
+
 def run_enrichment(db: Session, job: SearchJob, *, use_providers: bool = True) -> None:
     """Enrich the persisted leads of one search."""
     started = time.monotonic()
     previous_status = job.status
 
-    job.status = SearchJobStatus.ENRICHING
+    # Leave the discovery verdict in place. Email lookup is background work and
+    # must not mark the search as still running, or Find leads stays disabled.
+    if job.status not in (SearchJobStatus.COMPLETED, SearchJobStatus.PARTIALLY_COMPLETED):
+        job.status = (
+            previous_status
+            if previous_status in (SearchJobStatus.COMPLETED, SearchJobStatus.PARTIALLY_COMPLETED)
+            else SearchJobStatus.COMPLETED
+        )
     job.current_stage = "enrichment"
     target = int(job.qualified_leads or 0)
     job.message = f"Looking up emails for {target} {'person' if target == 1 else 'people'}"
@@ -366,78 +422,109 @@ def run_enrichment(db: Session, job: SearchJob, *, use_providers: bool = True) -
         by_id = {lead.id: lead for lead in need_net}
         allow_providers = use_providers and circuit.any_available()
 
-        with ThreadPoolExecutor(
-            max_workers=min(workers, len(snapshots)),
-            thread_name_prefix="mark-enrich",
-        ) as pool:
-            pending = {
-                pool.submit(_network_enrich, snap, use_providers=allow_providers)
-                for snap in snapshots
-            }
-            while pending:
-                done, pending = wait(pending, timeout=10, return_when=FIRST_COMPLETED)
-                for fut in done:
-                    lead_id, result, phone_hit, shim, error = fut.result()
-                    lead = by_id[lead_id]
+        # One wave at a time so Stop is noticed within the in-flight lookups,
+        # not after a whole batch of 30-second calls.
+        wave_size = max(1, workers)
+        cursor = 0
+        while cursor < len(snapshots):
+            try:
+                search_state.check_cancelled(db, job)
+            except search_state.SearchCancelled:
+                stopped = True
+                break
+            wave = snapshots[cursor: cursor + wave_size]
+            cursor += len(wave)
+            with ThreadPoolExecutor(
+                max_workers=min(wave_size, len(wave)),
+                thread_name_prefix="mark-enrich",
+            ) as pool:
+                pending = {
+                    pool.submit(_network_enrich, snap, use_providers=allow_providers)
+                    for snap in wave
+                }
+                while pending:
                     try:
-                        if error is not None and result is None and phone_hit is None:
-                            raise error
-                        if shim.company_location and not lead.company_location:
-                            lead.company_location = shim.company_location
-                        if shim.company_domain and not lead.company_domain:
-                            lead.company_domain = shim.company_domain
-                        found_email = False
-                        if result is not None:
-                            found_email = _apply_email(lead, result)
-                        elif lead.email:
-                            found_email = True
-                        found_phone = False
-                        if phone_hit and not lead.phone:
-                            lead.phone = phone_hit["phone"]
-                            lead.phone_source = "public_web" if phone_hit.get("url") else "snippet"
-                            found_phone = True
-                        elif lead.phone:
-                            found_phone = True
-                        _refresh_summary(lead, job)
-                        if found_email or found_phone:
-                            lead.enrichment_status = EnrichmentStatus.ENRICHED.value
-                            if found_email:
-                                emails += 1
-                        else:
-                            lead.enrichment_status = EnrichmentStatus.NO_MATCH.value
-                        lead.enrichment_error = None
-                        lead.enrichment_locked_until = None
-                        db.commit()
-                    except Exception as exc:
-                        db.rollback()
-                        db.refresh(lead)
-                        kind = type(exc).__name__
-                        if circuit.looks_rate_limited(exc):
-                            lead.enrichment_status = EnrichmentStatus.RATE_LIMITED.value
-                            lead.enrichment_locked_until = datetime.utcnow() + timedelta(
-                                minutes=RATE_LIMIT_BACKOFF_MINUTES
+                        search_state.check_cancelled(db, job)
+                    except search_state.SearchCancelled:
+                        stopped = True
+                        for fut in pending:
+                            fut.cancel()
+                        pending = set()
+                        break
+                    done, pending = wait(pending, timeout=2, return_when=FIRST_COMPLETED)
+                    for fut in done:
+                        lead_id, result, phone_hit, shim, error = fut.result()
+                        lead = by_id[lead_id]
+                        try:
+                            if error is not None and result is None and phone_hit is None:
+                                raise error
+                            if shim.company_location and not lead.company_location:
+                                lead.company_location = shim.company_location
+                            if shim.company_domain and not lead.company_domain:
+                                lead.company_domain = shim.company_domain
+                            found_email = False
+                            if result is not None:
+                                found_email = _apply_email(lead, result)
+                            elif lead.email:
+                                found_email = True
+                            found_phone = False
+                            if phone_hit and not lead.phone:
+                                lead.phone = phone_hit["phone"]
+                                lead.phone_source = "public_web" if phone_hit.get("url") else "snippet"
+                                found_phone = True
+                            elif lead.phone:
+                                found_phone = True
+                            _refresh_summary(lead, job)
+                            if found_email or found_phone:
+                                lead.enrichment_status = EnrichmentStatus.ENRICHED.value
+                                if found_email:
+                                    emails += 1
+                            else:
+                                lead.enrichment_status = EnrichmentStatus.NO_MATCH.value
+                            lead.enrichment_error = None
+                            lead.enrichment_locked_until = None
+                            db.commit()
+                        except Exception as exc:
+                            db.rollback()
+                            db.refresh(lead)
+                            kind = type(exc).__name__
+                            if circuit.looks_rate_limited(exc):
+                                lead.enrichment_status = EnrichmentStatus.RATE_LIMITED.value
+                                lead.enrichment_locked_until = datetime.utcnow() + timedelta(
+                                    minutes=RATE_LIMIT_BACKOFF_MINUTES
+                                )
+                                rate_limited += 1
+                            else:
+                                lead.enrichment_status = EnrichmentStatus.FAILED.value
+                            lead.enrichment_error = kind[:255]
+                            db.commit()
+                            search_state.bump(db, job, errors_count=1)
+                            log_event(
+                                logger,
+                                "enrichment.lead_failed",
+                                level=logging.WARNING,
+                                trace_id=job.trace_id,
+                                search_id=job.id,
+                                lead_id=lead.id,
+                                error=kind,
                             )
-                            rate_limited += 1
-                        else:
-                            lead.enrichment_status = EnrichmentStatus.FAILED.value
-                        lead.enrichment_error = kind[:255]
+                        processed += 1
+                        _sync_counters(db, job)
                         db.commit()
-                        search_state.bump(db, job, errors_count=1)
-                        log_event(
-                            logger,
-                            "enrichment.lead_failed",
-                            level=logging.WARNING,
-                            trace_id=job.trace_id,
-                            search_id=job.id,
-                            lead_id=lead.id,
-                            error=kind,
-                        )
-                    processed += 1
-                    _sync_counters(db, job)
-                    db.commit()
-                    _heartbeat(db, job)
-                if not done:
-                    _heartbeat(db, job)
+                        _heartbeat(db, job)
+                        _remember_lead(db, lead)
+                    if not done and not stopped:
+                        _heartbeat(db, job)
+            if stopped:
+                break
+            if _discovery_waiting(db) and cursor < len(snapshots):
+                _continue_later(db, job)
+                return
+        if stopped:
+            break
+        if _discovery_waiting(db):
+            _continue_later(db, job)
+            return
 
     # Enrichment never changes the discovery verdict; restore it.
     _sync_counters(db, job)

@@ -102,7 +102,7 @@ ENRICHMENT_PARALLELISM = max(
         int(
             os.getenv("ENRICHMENT_MAX_CONCURRENCY")
             or os.getenv("MARK_ENRICHMENT_PARALLELISM")
-            or "16"
+            or "2"
         ),
     ),
 )

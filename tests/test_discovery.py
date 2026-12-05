@@ -349,29 +349,47 @@ def test_total_search_failure_is_reported_as_failed(db, job, monkeypatch):
     assert db.query(LeadRecord).filter(LeadRecord.search_job_id == job.id).count() == 0
 
 
-def test_repeated_rate_limits_stop_hammering_the_engine(db, job, monkeypatch):
+def test_repeated_rate_limits_stop_once_every_engine_is_down(db, job, monkeypatch):
     no_enrichment(monkeypatch)
     calls = responder(
         monkeypatch,
         lambda q, page: SearchResponse(SearchOutcome.RATE_LIMITED, detail="RatelimitException"),
     )
+    from backend.services.discovery import runner as runner_module
+
+    monkeypatch.setattr(runner_module, "_other_engine_available", lambda: False)
+    monkeypatch.setattr(runner_module, "RATE_LIMIT_STREAK_LIMIT", 3)
+    monkeypatch.setattr(runner_module.time, "sleep", lambda _s: None)
 
     run_discovery(db, job)
 
-    from backend.services.discovery.runner import (
-        MAX_QUERY_ATTEMPTS,
-        RATE_LIMIT_STREAK_LIMIT,
-    )
+    from backend.services.discovery.runner import MAX_QUERY_ATTEMPTS
 
     db.refresh(job)
-    # The breaker stops after a run of abandoned queries rather than grinding
-    # through the whole plan. Parallel batches may abandon a few extra in-flight
-    # queries in the same wave as the one that tripped the limit.
-    assert job.failed_queries >= RATE_LIMIT_STREAK_LIMIT
+    # With no engine left, the breaker stops rather than grinding through the plan.
+    assert job.failed_queries >= 3
     assert job.failed_queries < job.total_queries
-    # No query is asked more times than its attempt budget allows.
     per_query = Counter(calls)
     assert max(per_query.values()) <= MAX_QUERY_ATTEMPTS
+
+
+def test_rate_limits_do_not_stop_the_search_while_another_engine_is_up(db, job, monkeypatch):
+    """One throttled engine is benched on its own; the plan keeps going."""
+    no_enrichment(monkeypatch)
+    responder(
+        monkeypatch,
+        lambda q, page: SearchResponse(SearchOutcome.RATE_LIMITED, detail="RatelimitException"),
+    )
+    from backend.services.discovery import runner as runner_module
+
+    monkeypatch.setattr(runner_module, "_other_engine_available", lambda: True)
+    monkeypatch.setattr(runner_module, "RATE_LIMIT_STREAK_LIMIT", 3)
+    monkeypatch.setattr(runner_module.time, "sleep", lambda _s: None)
+
+    run_discovery(db, job)
+
+    db.refresh(job)
+    assert job.failed_queries == job.total_queries
 
 
 def test_empty_results_are_not_treated_as_failures(db, job, monkeypatch):

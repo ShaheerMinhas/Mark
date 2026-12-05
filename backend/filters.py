@@ -7,8 +7,8 @@ FILTER_DEFINITIONS = {
         "label": "Location",
         "type": "text",
         "multi": True,
-        "placeholder": "London, Berlin, Paris",
-        "hint": "Separate multiple locations with commas.",
+        "placeholder": "Europe, or London, Berlin, Paris",
+        "hint": "A region (Europe), a country, or several cities separated by commas.",
     },
     "industry": {
         "label": "Industry / work field",
@@ -109,9 +109,9 @@ FILTER_DEFINITIONS = {
         "label": "People to find",
         "type": "number",
         "min": 10,
-        "max": 10000,
-        "default": 100,
-        "presets": [50, 100, 250, 500, 1000, 2500, 5000, 10000],
+        "max": 2000,
+        "default": 500,
+        "presets": [100, 250, 500, 1000, 2000],
     },
     "enrichment_mode": {
         "label": "Email lookup",

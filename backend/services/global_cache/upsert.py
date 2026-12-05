@@ -96,6 +96,11 @@ def _keys(prospect: PublicProspect, domain: str | None, profile: str) -> list[tu
     person = normalize_name(prospect.full_name)
     if person and domain:
         found.append(("name_domain", f"{person}|{domain}"))
+    company = normalize_company(prospect.company_name or "")
+    # A profile URL is the stronger key. Name+company dedups people who have no URL,
+    # and is not bound when it already belongs to a different profile.
+    if person and company and " " in (person or "") and not profile:
+        found.append(("name_company", f"{person}|{company}"))
     return found
 
 
@@ -119,7 +124,7 @@ def _lookup(db: Session, keys: list[tuple[str, str]]) -> dict[str, int]:
 
 def _choose_person_id(hits: dict[str, int]) -> tuple[int | None, bool]:
     """Prefer profile, then email, then provider, then name+domain. Conflicts do not merge."""
-    order = ("profile", "email", "provider", "name_domain")
+    order = ("profile", "email", "provider", "name_domain", "name_company")
     chosen = None
     conflict = False
     for kind in order:
@@ -234,6 +239,8 @@ def _bind_keys(db: Session, person_id: int, keys: list[tuple[str, str]], blocked
         )
         if existing:
             if existing.subject_id != person_id:
+                if kind == "name_company":
+                    continue
                 raise IntegrityError("identity key already belongs to another person", {}, Exception("identity race"))
             continue
         db.add(
@@ -390,7 +397,11 @@ def upsert_public_prospect(db: Session, prospect: PublicProspect, _attempt: int 
     if phone and _blank(person.phone):
         person.phone = phone
 
-    has_identity = bool(person.profile_url_normalized or (person.name_normalized and person.domain))
+    has_identity = bool(
+        person.profile_url_normalized
+        or (person.name_normalized and person.domain)
+        or (person.name_normalized and person.company_name_normalized and " " in (person.name_normalized or ""))
+    )
     has_role = bool(person.title or person.job_function or person.company_name)
     tier, score = quality_tier(
         rules=rules,
