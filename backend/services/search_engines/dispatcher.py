@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import logging
 import threading
+import time
 from typing import Any, Sequence
 
 from backend.observability import log_event
@@ -55,6 +56,8 @@ class EngineDispatcher:
         self._lock = threading.Lock()
         self._empty_streak: dict[str, int] = {}
         self._yield: dict[str, float] = {}
+        #: Recent share of answers *without* usable hits (0 for an untried backend).
+        self._miss: dict[str, float] = {}
         #: Backends that have returned usable hits during this process.
         self._proven: set[str] = set()
         self._issued = 0
@@ -65,6 +68,8 @@ class EngineDispatcher:
             self._empty_streak[backend] = 0 if productive else self._empty_streak.get(backend, 0) + 1
             if productive:
                 self._proven.add(backend)
+            miss = self._miss.get(backend, 0.0)
+            self._miss[backend] = miss * (1 - _YIELD_WEIGHT) + (0.0 if productive else 1.0) * _YIELD_WEIGHT
             prior = self._yield.get(backend, _INITIAL_YIELD)
             self._yield[backend] = prior * (1 - _YIELD_WEIGHT) + (1.0 if productive else 0.0) * _YIELD_WEIGHT
 
@@ -106,6 +111,7 @@ class EngineDispatcher:
             probe = self._issued % PROBE_EVERY == 0
             streaks = dict(self._empty_streak)
             yields = dict(self._yield)
+            misses = dict(self._miss)
             proven = set(self._proven)
         count = len(self._engines)
         rotated = [self._engines[(start + offset) % count] for offset in range(count)]
@@ -139,6 +145,9 @@ class EngineDispatcher:
                     yields.get(_backend_of(e), _INITIAL_YIELD) < _QUIET_YIELD,
                     # Tried, and never returned anything, while another backend has.
                     bool(proven) and _backend_of(e) in yields and _backend_of(e) not in proven,
+                    # A backend that rarely misses goes ahead of one that misses
+                    # half the time; backends with similar miss rates keep rotating.
+                    int(misses.get(_backend_of(e), 0.0) / 0.25),
                 )
             )
         return interleaved
@@ -171,9 +180,17 @@ class EngineDispatcher:
         empties = 0
 
         for engine in candidates:
+            started = time.monotonic()
             response = engine.fetch(query, max_results=max_results, page=page)
             last = response
             attempts += 1
+            logger.debug(
+                "event=engine.answer engine=%s outcome=%s hits=%d wall_ms=%d",
+                engine.name,
+                response.outcome.value,
+                len(response.hits),
+                int((time.monotonic() - started) * 1000),
+            )
 
             if response.outcome == SearchOutcome.OK:
                 health.record_success(engine.name)

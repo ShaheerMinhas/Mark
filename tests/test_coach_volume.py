@@ -361,3 +361,17 @@ def test_discovery_search_text_uses_the_empty_quorum(monkeypatch):
 
     search_text("q")
     assert seen.get("empty_quorum") == DISCOVERY_EMPTY_QUORUM
+
+
+def test_an_engine_that_misses_half_the_time_goes_after_a_reliable_one():
+    flaky = StubEngine("flaky#0", [ok(3), empty()])
+    flaky.backend = "flaky"
+    steady = StubEngine("steady#0", [ok(3)])
+    steady.backend = "steady"
+    d = EngineDispatcher([flaky, steady])
+    for answer in (True, False, True, False):
+        d._note_answer(flaky, answer)
+    d._note_answer(steady, True)
+    d._issued = 1  # not a probe turn
+    order = [e.name for e in d._ordered_for_next_query()]
+    assert order[0] == "steady#0"

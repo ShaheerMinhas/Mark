@@ -61,6 +61,7 @@ class EngineTally(logging.Handler):
         super().__init__(level=logging.INFO)
         self.ok: Counter[str] = Counter()
         self.empty: Counter[str] = Counter()
+        self.answers: dict[str, Counter[str]] = defaultdict(Counter)
         self.failed: dict[str, Counter[str]] = defaultdict(Counter)
         self.events: Counter[str] = Counter()
 
@@ -73,6 +74,10 @@ class EngineTally(logging.Handler):
             return
         fields = {k: v.strip('"') for k, v in self._field.findall(msg)}
         event = fields.get("event", "")
+        if event == "engine.answer":
+            backend = re.sub(r"#\d+$", "", fields.get("engine", "") or "")
+            self.answers[backend][fields.get("outcome", "?")] += 1
+            return
         self.events[event] += 1
         engine = re.sub(r"#\d+$", "", fields.get("engine", "") or "")
         if event == "query.done" and engine and fields.get("from_cache") != "true":
@@ -245,6 +250,7 @@ def run_case(key: str, out_dir: Path, timeout: float) -> dict:
         "engine_ok": dict(tally.ok),
         "engine_empty": dict(tally.empty),
         "engine_failed": {k: dict(v) for k, v in tally.failed.items()},
+        "engine_answers": {k: dict(v) for k, v in tally.answers.items()},
         "engine_health": health.snapshot(),
         "finished_at": datetime.now().isoformat(timespec="seconds"),
         "samples": samples,
@@ -260,7 +266,7 @@ def run_case(key: str, out_dir: Path, timeout: float) -> dict:
         f"=== {key}: {summary['status']} in {elapsed:.0f}s · queries {j.completed_queries} ok / "
         f"{j.failed_queries} failed of {j.total_queries} · candidates {j.candidates_found} · "
         f"qualified {j.qualified_leads} · in global_people {in_cache} · "
-        f"engines with hits {dict(tally.ok)} empty {dict(tally.empty)} failed {summary['engine_failed']}",
+        f"engine answers {summary['engine_answers']}",
         flush=True,
     )
     print(f"    rejections {dict(rejections)}  summary -> {path}", flush=True)
@@ -284,6 +290,9 @@ def main() -> int:
     from backend.observability import configure_logging
 
     configure_logging(os.getenv("MARK_LOG_LEVEL", "INFO"))
+    # Per-engine answers are logged at DEBUG; the HTTP client's own lines are noise.
+    logging.getLogger("backend.services.search_engines.dispatcher").setLevel(logging.DEBUG)
+    logging.getLogger("primp").setLevel(logging.WARNING)
     if args.reset:
         _reset_schema()
     from backend.database import init_db
