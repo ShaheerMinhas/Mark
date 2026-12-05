@@ -1127,6 +1127,60 @@ _OUTSIDE_EXTRA = (
 )
 
 
+#: Country-level places outside Europe. When one closes a location ("Birmingham,
+#: Alabama, United States") it decides the verdict, even if the city before it
+#: shares its name with a European one (Birmingham, Athens, Naples, Hamburg,
+#: Verona, Geneva, Rome, Oxford, York, ...).
+_US_STATES = (
+    "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut",
+    "delaware", "florida", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas",
+    "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota",
+    "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey",
+    "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon",
+    "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas",
+    "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming",
+    "district of columbia",
+)
+_OUTSIDE_COUNTRIES = (
+    "united states", "united states of america", "usa", "us", "canada", "australia",
+    "new zealand", "india", "pakistan", "nigeria", "kenya", "south africa", "brazil", "mexico",
+    "argentina", "colombia", "chile", "peru", "philippines", "indonesia", "malaysia",
+    "singapore", "japan", "china", "hong kong", "united arab emirates", "uae",
+    "saudi arabia", "qatar", "egypt", "israel", "ghana", "uganda", "bangladesh", "sri lanka",
+    "vietnam", "thailand", "south korea", "taiwan", "ontario", "quebec", "british columbia",
+    "alberta", "new south wales", "victoria, australia", "queensland",
+)
+_OUTSIDE_TAIL = re.compile(
+    r",\s*(" + "|".join(re.escape(p) for p in sorted({*_US_STATES, *_OUTSIDE_COUNTRIES}, key=len, reverse=True))
+    + r")(?:\s*,\s*(?:united states|usa|us|canada|australia))?\s*(?=$|[.;|·\n]|\s*\d)",
+    re.IGNORECASE,
+)
+
+
+def _outside_tail(text: str, inside: list[str]) -> str:
+    """The non-European country or US state ending a "City, Region, Country" run."""
+    found = _outside_tail_at(text, inside)
+    return found[1] if found else ""
+
+
+def _outside_tail_at(text: str, inside: list[str]) -> tuple[int, str] | None:
+    for match in _OUTSIDE_TAIL.finditer(text or ""):
+        place = match.group(1).lower()
+        if place not in inside:
+            return match.start(), place
+    return None
+
+
+def _first_inside_at(text: str, inside: list[str]) -> int:
+    hay = (text or "").lower()
+    best = -1
+    for place in inside:
+        hit = re.search(rf"(?<![a-zà-ÿ0-9]){re.escape(place)}(?![a-zà-ÿ0-9])", hay)
+        if hit and (best < 0 or hit.start() < best):
+            best = hit.start()
+    return best
+
+
 def _scope_places(requested: str, prompt: str) -> tuple[list[str], list[str]]:
     """(inside, outside) place names for a requested location, lower-case."""
     key = f"{requested}|{prompt}".lower()
@@ -1179,6 +1233,8 @@ def location_verdict(
     inside, outside = _scope_places(requested, prompt)
     field = re.sub(r"\s+", " ", location_field or "").strip()
     if field and not _SCHOOL_LOCATION.search(field):
+        if _outside_tail(field, inside):
+            return "conflict"
         if person_location_matches(field, requested, prompt) or _mentions(field, inside):
             return "match"
         if _mentions(field, outside):
@@ -1187,6 +1243,15 @@ def location_verdict(
     for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
         if len(token) >= 3:
             text = re.sub(rf"(?i)(?<![a-zà-ÿ]){re.escape(token)}(?![a-zà-ÿ])", " ", text)
+    tail = _outside_tail_at(text, inside)
+    if tail is not None:
+        # The snippet says "Schenectady, New York, United States"; a stray "York"
+        # or "Sofia University" elsewhere in it is not a European location. The
+        # first place a snippet gives is the person's own; later ones are often
+        # "people also viewed" entries, so a European place before the US one wins.
+        first_inside = _first_inside_at(text, inside)
+        if first_inside < 0 or first_inside > tail[0]:
+            return "conflict"
     found_inside = _mentions(text, inside)
     if found_inside and not (field and _mentions(field, outside)):
         return "match"
