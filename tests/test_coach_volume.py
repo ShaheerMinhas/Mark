@@ -319,3 +319,29 @@ def test_the_engine_with_the_best_recent_yield_is_asked_first():
     for _ in range(5):
         d.search("q")
     assert a.calls - before_a <= 1
+
+
+def test_a_query_two_engines_agree_is_empty_stops_there():
+    engines = []
+    for name in ("a", "b", "c", "d"):
+        e = StubEngine(f"{name}#0", [empty()])
+        e.backend = name
+        engines.append(e)
+    d = EngineDispatcher(engines)
+    response = d.search("q", empty_quorum=2)
+    assert response.outcome == SearchOutcome.EMPTY
+    assert sum(e.calls for e in engines) == 2
+
+
+def test_discovery_search_text_uses_the_empty_quorum(monkeypatch):
+    seen = {}
+
+    def fake(query, **kwargs):
+        seen.update(kwargs)
+        return empty()
+
+    monkeypatch.setattr(search_engines_pkg.dispatcher, "search", fake)
+    from backend.services.search_engines.dispatcher import DISCOVERY_EMPTY_QUORUM, search_text
+
+    search_text("q")
+    assert seen.get("empty_quorum") == DISCOVERY_EMPTY_QUORUM

@@ -143,6 +143,7 @@ class EngineDispatcher:
         max_results: int = 12,
         page: int = 1,
         max_attempts: int | None = None,
+        empty_quorum: int | None = None,
     ) -> SearchResponse:
         """Try healthy engines in rotation until one answers. Never raises.
 
@@ -160,6 +161,7 @@ class EngineDispatcher:
         last = SearchResponse(SearchOutcome.ERROR, detail="no_engine_attempted")
         empty: SearchResponse | None = None
         attempts = 0
+        empties = 0
 
         for engine in candidates:
             response = engine.fetch(query, max_results=max_results, page=page)
@@ -178,6 +180,11 @@ class EngineDispatcher:
                 health.record_success(engine.name)
                 self._note_answer(engine, False)
                 empty = empty or response
+                empties += 1
+                if empty_quorum is not None and empties >= empty_quorum:
+                    # Enough engines agree there is nothing; walking the rest of
+                    # the pool only waits out every other host's pacing.
+                    return empty
             else:
                 health.record_failure(engine.name, response.outcome)
                 self._note_answer(engine, False)
@@ -216,7 +223,13 @@ def search_text(
     ``ddgs`` is accepted for compatibility with the previous single-engine helper
     and is ignored: engines manage their own clients.
     """
-    return dispatcher.search(query, max_results=max_results, page=page)
+    return dispatcher.search(
+        query, max_results=max_results, page=page, empty_quorum=DISCOVERY_EMPTY_QUORUM
+    )
+
+
+#: Discovery stops asking once this many engines answered a query with nothing.
+DISCOVERY_EMPTY_QUORUM = 2
 
 
 def email_search_text(
