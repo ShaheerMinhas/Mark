@@ -1,0 +1,401 @@
+{
+  "case": "europe",
+  "name": "Coaches across Europe",
+  "prompt": "Coaches in Europe, including career, executive, life and business coaches",
+  "filters": {
+    "job_titles": [
+      "Coach"
+    ],
+    "location": "Europe",
+    "max_results": 500
+  },
+  "job_id": 1,
+  "status": "completed",
+  "message": "1177 candidates found \u00b7 893 relevant leads",
+  "elapsed_seconds": 656.3,
+  "queries_planned": 300,
+  "queries_succeeded": 300,
+  "queries_failed": 0,
+  "query_run_status": {
+    "succeeded": 281,
+    "empty": 19
+  },
+  "query_errors": {},
+  "candidates": 1177,
+  "qualified_leads": 893,
+  "lead_rows": 893,
+  "cache_served": 0,
+  "leads_in_global_people": 893,
+  "global_people_before": 0,
+  "global_people_after": 893,
+  "rejections": {
+    "title_mismatch": 160,
+    "below_minimum_score": 89,
+    "location_mismatch": 35
+  },
+  "engine_ok": {
+    "yahoo": 19,
+    "yandex": 262
+  },
+  "engine_empty": {
+    "yandex": 15,
+    "yahoo": 4
+  },
+  "engine_failed": {
+    "mojeek": {
+      "error": 12
+    }
+  },
+  "engine_answers": {
+    "yahoo": {
+      "ok": 19,
+      "empty": 26
+    },
+    "yandex": {
+      "ok": 262,
+      "empty": 45
+    },
+    "brave": {
+      "empty": 12
+    },
+    "duckduckgo": {
+      "empty": 6
+    },
+    "mojeek": {
+      "error": 12
+    },
+    "startpage": {
+      "empty": 20
+    },
+    "wikipedia": {
+      "empty": 23
+    }
+  },
+  "engine_health": {
+    "yahoo#0": {
+      "successes": 38,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo": {
+      "successes": 45,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo#1": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#0": {
+      "successes": 258,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex": {
+      "successes": 307,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#1": {
+      "successes": 49,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#0": {
+      "successes": 1,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo": {
+      "successes": 6,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#1": {
+      "successes": 5,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#0": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave": {
+      "successes": 12,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#1": {
+      "successes": 5,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "mojeek#0": {
+      "successes": 0,
+      "failures": 2,
+      "strikes": 2,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "mojeek": {
+      "successes": 0,
+      "failures": 0,
+      "strikes": 4,
+      "blocked_for": 194.7,
+      "last_outcome": "error"
+    },
+    "mojeek#1": {
+      "successes": 0,
+      "failures": 1,
+      "strikes": 1,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "startpage#0": {
+      "successes": 16,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage": {
+      "successes": 20,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage#1": {
+      "successes": 4,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#0": {
+      "successes": 20,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia": {
+      "successes": 23,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#1": {
+      "successes": 3,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    }
+  },
+  "finished_at": "2026-12-05T11:55:00",
+  "samples": [
+    {
+      "name": "Michele Fisher",
+      "headline": "Career Coach",
+      "company": "Trainer",
+      "location": "Limerick Metropolitan Area",
+      "linkedin_url": "https://www.linkedin.com/in/michelefishermycoach"
+    },
+    {
+      "name": "Elisa Kogej",
+      "headline": "Career Coach",
+      "company": "IBM",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/ekogej"
+    },
+    {
+      "name": "Dominika Miernik",
+      "headline": "DM Coaching",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/dominikamiernik"
+    },
+    {
+      "name": "Lauren Jack",
+      "headline": "Career Coach",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/lauren-jack-85219921b"
+    },
+    {
+      "name": "Ambro\u017e Cevc",
+      "headline": "Experienced Business Coach",
+      "company": "Zavod",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/ambro\u017e-cevc-79a28a16"
+    },
+    {
+      "name": "Rob Grundel",
+      "headline": "Executive & Team Coach (ICF ACC)",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/robgrundel"
+    },
+    {
+      "name": "Sabine Bacher",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sabine-bacher"
+    },
+    {
+      "name": "Tove Kugle",
+      "headline": null,
+      "company": "KarriereCoach",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/tovekugle"
+    },
+    {
+      "name": "Felicia Dinca",
+      "headline": "People&Culture Manager Romania and SEE at",
+      "company": null,
+      "location": "Madison",
+      "linkedin_url": "https://www.linkedin.com/in/felicia-dinca-ba289316"
+    },
+    {
+      "name": "Annemarie Lustig",
+      "headline": null,
+      "company": "Loopbaancoach/Beeldend",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/annemarie-lustig-96016341"
+    },
+    {
+      "name": "Katie Mandych",
+      "headline": "Career Coach",
+      "company": null,
+      "location": "Innsbruck, Tyrol, Austria",
+      "linkedin_url": "https://www.linkedin.com/in/katie-mandych"
+    },
+    {
+      "name": "Dana Cionca ACC",
+      "headline": "Executive Transition Coach",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/dana-cionca"
+    },
+    {
+      "name": "Eric Baxter",
+      "headline": "Eric Baxter Coaching",
+      "company": "Eric Baxter Coaching",
+      "location": "Cork",
+      "linkedin_url": "https://www.linkedin.com/in/eric-baxter-coaching"
+    },
+    {
+      "name": "Manon Rosenboom Alves",
+      "headline": null,
+      "company": "Reinvent Yourself",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/manonrosenboomalves"
+    },
+    {
+      "name": "Alina Paraschiv",
+      "headline": "VP",
+      "company": "People",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/paraschivalina"
+    },
+    {
+      "name": "Georgy Simonyan",
+      "headline": null,
+      "company": "Speexx",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/georgysimonyan"
+    },
+    {
+      "name": "Kevin Fernandes",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/xkevinfernandes"
+    },
+    {
+      "name": "Romain Ricchi",
+      "headline": null,
+      "company": "Equinor",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/rricchi"
+    },
+    {
+      "name": "Rashko Predov",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/rashko-predov-590a4a75"
+    },
+    {
+      "name": "Jillian Scudder",
+      "headline": "Associate Professor",
+      "company": "University of Nottingham; Memory Researcher",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/jillian-scudder-7718698b"
+    },
+    {
+      "name": "Justin Sheehan",
+      "headline": "Justin Sheehan Coaching",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sheehanjustin"
+    },
+    {
+      "name": "Sarah Sandvik",
+      "headline": null,
+      "company": null,
+      "location": "Greater Gothenburg Metropolitan Area",
+      "linkedin_url": "https://www.linkedin.com/in/sarah-sandvik-972b13162"
+    },
+    {
+      "name": "Transformational Life Coach Gerard",
+      "headline": null,
+      "company": "Grogans - Greensboro",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/transformational-life-coach-gerard-grogans"
+    },
+    {
+      "name": "Floriane Ch\u00e9rencey",
+      "headline": "Floriane Ch\u00e9rencey, Sophro-coach",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/floriane-cherencey"
+    },
+    {
+      "name": "Annalisa Gagliano",
+      "headline": "Life Coach-Formatrice-Career Coach...",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/annalisa-gagliano-773a49170"
+    }
+  ]
+}

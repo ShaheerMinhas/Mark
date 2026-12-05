@@ -1,0 +1,284 @@
+{
+  "case": "germany",
+  "name": "Career coaches in Germany",
+  "prompt": "career coaches in Germany",
+  "filters": {
+    "job_titles": [
+      "Career Coach"
+    ],
+    "location": "Germany",
+    "max_results": 500
+  },
+  "job_id": 1,
+  "status": "completed",
+  "message": "224 candidates found \u00b7 15 relevant leads",
+  "elapsed_seconds": 684.6,
+  "queries_planned": 58,
+  "queries_succeeded": 58,
+  "queries_failed": 0,
+  "query_run_status": {
+    "empty": 19,
+    "succeeded": 39
+  },
+  "query_errors": {},
+  "candidates": 224,
+  "qualified_leads": 15,
+  "lead_rows": 15,
+  "cache_served": 0,
+  "leads_in_global_people": 15,
+  "global_people_before": 0,
+  "global_people_after": 15,
+  "rejections": {
+    "title_mismatch": 200,
+    "location_mismatch": 6,
+    "below_minimum_score": 3
+  },
+  "engine_ok": {
+    "yahoo": 42,
+    "duckduckgo": 3,
+    "startpage": 9,
+    "wikipedia": 2,
+    "brave": 2
+  },
+  "engine_failed": {
+    "mojeek": {
+      "error": 19
+    }
+  },
+  "engine_health": {
+    "yahoo#0": {
+      "successes": 55,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo": {
+      "successes": 92,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo#1": {
+      "successes": 37,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#0": {
+      "successes": 34,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo": {
+      "successes": 60,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#1": {
+      "successes": 26,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#0": {
+      "successes": 39,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave": {
+      "successes": 68,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#1": {
+      "successes": 29,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "mojeek#0": {
+      "successes": 0,
+      "failures": 2,
+      "strikes": 3,
+      "blocked_for": 61.6,
+      "last_outcome": "error"
+    },
+    "mojeek": {
+      "successes": 0,
+      "failures": 1,
+      "strikes": 6,
+      "blocked_for": 853.6,
+      "last_outcome": "error"
+    },
+    "mojeek#1": {
+      "successes": 0,
+      "failures": 2,
+      "strikes": 2,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "startpage#0": {
+      "successes": 46,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage": {
+      "successes": 79,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage#1": {
+      "successes": 33,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#0": {
+      "successes": 49,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia": {
+      "successes": 85,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#1": {
+      "successes": 36,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    }
+  },
+  "finished_at": "2026-12-05T11:08:16",
+  "samples": [
+    {
+      "name": "Annika Harloff",
+      "headline": "International Career Coach",
+      "company": null,
+      "location": "Germany, Austria, Switzerland",
+      "linkedin_url": "https://www.linkedin.com/in/annika-harloff"
+    },
+    {
+      "name": "Madhuvanti Karyekar",
+      "headline": "Ph.D. - Career Coach",
+      "company": null,
+      "location": "Germany, Austria, Switzerland",
+      "linkedin_url": "https://www.linkedin.com/in/madhuvanti-karyekar"
+    },
+    {
+      "name": "Alicja Copija",
+      "headline": "Career Coach Berlin",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/alicjacopija-berlin-coach"
+    },
+    {
+      "name": "Neetu Sarawgi",
+      "headline": "Education Consultant",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/neetusarawgi"
+    },
+    {
+      "name": "Alex Rickerby",
+      "headline": "ICF Career Coach",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/alexrickerby"
+    },
+    {
+      "name": "Susanne Ahrens",
+      "headline": "Career Coach (AVGS, Outplacement",
+      "company": "Private",
+      "location": "Munich",
+      "linkedin_url": "https://www.linkedin.com/in/susanne-ahrens-new-roads-munich-newcomer"
+    },
+    {
+      "name": "Jan Hendrik",
+      "headline": "Co-founder",
+      "company": "von Ahlen",
+      "location": "Hamburg",
+      "linkedin_url": "https://www.linkedin.com/in/janhendrik-vonahlen"
+    },
+    {
+      "name": "Petra Engelmann",
+      "headline": "Career Coach & Former Hiring Manager ...",
+      "company": null,
+      "location": "Munich",
+      "linkedin_url": "https://www.linkedin.com/in/petra-engelmann-jobcoach"
+    },
+    {
+      "name": "Romy Gelles",
+      "headline": null,
+      "company": null,
+      "location": "Frankfurt, Germany",
+      "linkedin_url": "https://www.linkedin.com/in/romygelles"
+    },
+    {
+      "name": "Carol Henger",
+      "headline": "HR Consultant",
+      "company": "Executive Career Strategist",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/carol-hengercoach"
+    },
+    {
+      "name": "Linda Hertz",
+      "headline": "Career Coach/Career Author/Interviewing Skills ...",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/lindahertz"
+    },
+    {
+      "name": "Jennifer Dembski",
+      "headline": "Leadership & Career Coach (ICF ACC ...",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/jenniferdembski"
+    },
+    {
+      "name": "Katrin Plangger",
+      "headline": "Career Coach for Professionals",
+      "company": "LUMSA",
+      "location": "Region Stuttgart",
+      "linkedin_url": "https://www.linkedin.com/in/katrin-plangger"
+    },
+    {
+      "name": "Sharon McCone",
+      "headline": "CMC -Prosigo - Career Coach - Connector",
+      "company": "LUMSA",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sharonmccone"
+    },
+    {
+      "name": "Jenny Shirey",
+      "headline": "UX Career Coach",
+      "company": "LUMSA",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/jennyshirey"
+    }
+  ]
+}

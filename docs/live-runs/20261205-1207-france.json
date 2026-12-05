@@ -1,0 +1,431 @@
+{
+  "case": "france",
+  "name": "Executive coaches in France",
+  "prompt": "executive coaches in France",
+  "filters": {
+    "job_titles": [
+      "Executive Coach"
+    ],
+    "location": "France",
+    "max_results": 500
+  },
+  "job_id": 2,
+  "status": "completed",
+  "message": "699 candidates found \u00b7 339 relevant leads \u00b7 2 from the shared cache",
+  "elapsed_seconds": 711.2,
+  "queries_planned": 239,
+  "queries_succeeded": 239,
+  "queries_failed": 0,
+  "query_run_status": {
+    "succeeded": 209,
+    "empty": 30
+  },
+  "query_errors": {},
+  "candidates": 699,
+  "qualified_leads": 339,
+  "lead_rows": 339,
+  "cache_served": 2,
+  "leads_in_global_people": 339,
+  "global_people_before": 893,
+  "global_people_after": 1226,
+  "rejections": {
+    "title_mismatch": 231,
+    "below_minimum_score": 101,
+    "location_mismatch": 28
+  },
+  "engine_ok": {
+    "yandex": 184,
+    "yahoo": 25
+  },
+  "engine_empty": {
+    "yandex": 19,
+    "yahoo": 10,
+    "duckduckgo": 1
+  },
+  "engine_failed": {
+    "mojeek": {
+      "error": 12
+    },
+    "yandex": {
+      "timeout": 1
+    }
+  },
+  "engine_answers": {
+    "yahoo": {
+      "empty": 42,
+      "ok": 25
+    },
+    "yandex": {
+      "ok": 184,
+      "empty": 56,
+      "timeout": 1
+    },
+    "startpage": {
+      "empty": 12
+    },
+    "wikipedia": {
+      "empty": 14
+    },
+    "duckduckgo": {
+      "empty": 11
+    },
+    "brave": {
+      "empty": 14
+    },
+    "mojeek": {
+      "error": 12
+    }
+  },
+  "engine_health": {
+    "yahoo#0": {
+      "successes": 49,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo": {
+      "successes": 67,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yahoo#1": {
+      "successes": 18,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#0": {
+      "successes": 192,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex": {
+      "successes": 240,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "yandex#1": {
+      "successes": 48,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#0": {
+      "successes": 4,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo": {
+      "successes": 11,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "duckduckgo#1": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#0": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave": {
+      "successes": 14,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "brave#1": {
+      "successes": 7,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "mojeek#0": {
+      "successes": 0,
+      "failures": 0,
+      "strikes": 2,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "mojeek": {
+      "successes": 0,
+      "failures": 0,
+      "strikes": 4,
+      "blocked_for": 6.3,
+      "last_outcome": "error"
+    },
+    "mojeek#1": {
+      "successes": 0,
+      "failures": 0,
+      "strikes": 2,
+      "blocked_for": 0.0,
+      "last_outcome": "error"
+    },
+    "startpage#0": {
+      "successes": 9,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage": {
+      "successes": 12,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "startpage#1": {
+      "successes": 3,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#0": {
+      "successes": 12,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia": {
+      "successes": 14,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    },
+    "wikipedia#1": {
+      "successes": 2,
+      "failures": 0,
+      "strikes": 0,
+      "blocked_for": 0.0,
+      "last_outcome": "ok"
+    }
+  },
+  "finished_at": "2026-12-05T12:07:14",
+  "samples": [
+    {
+      "name": "Marie-Alexandrine Clerc",
+      "headline": "Coach carri\u00e8re",
+      "company": "Animatrice",
+      "location": "France",
+      "linkedin_url": "https://www.linkedin.com/in/marie-alexandrine-cartier-coachprofessionnel",
+      "snippet": ""
+    },
+    {
+      "name": "Marine Villalon Favia",
+      "headline": "Marine Villalon Favia - Coach de dirigeants",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/marinevillalon",
+      "snippet": "Le probl\u00e8me n'est pas dans vos outils, vos processus ou les KPIs\u2026 \u00b7 Exp\u00e9rience : Marine Villalon Favia - Coach de dirigeants \u00b7 Formation : JBS ECOLE DE COACHING \u00b7 Lieu : Lyon \u00b7 500 relations ou plus s"
+    },
+    {
+      "name": "Elodie Brun",
+      "headline": "Coach de Dirigeants \u00e0 impact",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/elodie-brun-8168728",
+      "snippet": "\u00b7 Exp\u00e9rience : MUKA coaching et formation \u00b7 Formation : Ecole Polytechnique \u00b7 Lieu : Bordeaux \u00b7 500 relations ou plus sur LinkedIn. Consultez le profil de Elodie Brun sur LinkedIn, une... \u00b7 Exp\u00e9rience"
+    },
+    {
+      "name": "Trina Gary",
+      "headline": "M.Ed., CPC, ELI-MP - Executive Coach and CEO",
+      "company": "Brown-Gary Associates",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/trina-gary-m-ed-cpc-eli-mp-77556515",
+      "snippet": "Executive Coach and CEO at Brown-Gary Associates, LLC, elevating organizational performance through culture transformation and leadership excellence.\""
+    },
+    {
+      "name": "Eric HILARIO",
+      "headline": null,
+      "company": "Fondateur Cabinet PROPULSE",
+      "location": "Loire, France",
+      "linkedin_url": "https://www.linkedin.com/in/eric-hilario-business-coach",
+      "snippet": "Fondateur Cabinet PROPULSE | CURSUS Comp\u00e9tences I Coach professionnel certifi\u00e9, conf\u00e9rencier, formateur. Tours, Centre-Val de Loire, France. 4 k abonn\u00e9s + de 500 relations."
+    },
+    {
+      "name": "Sebastien Lecor",
+      "headline": null,
+      "company": "Harmonie 3D",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/sebastien-lecor-4567028b",
+      "snippet": "Avec plus d\u2019un an d\u2019exp\u00e9rience en tant que coach de dirigeants et managers, je me\u2026 \u00b7 Exp\u00e9rience : Harmonie 3D \u00b7 Lieu : Perpignan \u00b7 500 relations ou plus sur LinkedIn. Consultez le profil de Sebastien "
+    },
+    {
+      "name": "Mahalia GRILLOT",
+      "headline": null,
+      "company": "Dirigeant",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/mahaliagrillot-coach-dirigeant",
+      "snippet": "Coach en d\u00e9veloppement personnel et professionnel. Mahalia Grillot Coaching. juin 2015 - aujourd\u2019hui 10 ans 3 mois."
+    },
+    {
+      "name": "Jerome RENAUD",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/jerome--renaud",
+      "snippet": "Remi Trouville - Coach de dirigeants.Mardi 26/11 \u00e0 18h30 en plein centre ville de #N\u00eemes, j'aurai l'honneur d'animer un #atelier sur la gestion du temps, des priorit\u00e9s, et comment s'organiser de mani\u00e8"
+    },
+    {
+      "name": "Sophie TOUZ\u00c9",
+      "headline": "Innovation expert \u2192 coach, speaker, and",
+      "company": null,
+      "location": "Loire, France",
+      "linkedin_url": "https://www.linkedin.com/in/sophie2ze",
+      "snippet": "Ma mission en tant qu'\u00e9lue au board des directeurs est de promouvoir cette id\u00e9e g\u00e9n\u00e9reuse en France et en Europe et de convaincre d'autres politiques et acad\u00e9mies \u00e0 la suite du Minist\u00e8re de... Executi"
+    },
+    {
+      "name": "Annelies Nel CA",
+      "headline": "(SA) Executive Coach",
+      "company": "Thrive Keynotes",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/anneliesnel",
+      "snippet": "Executive Coach. Results Coaching Systems. Issued Sep 2016.Full professional proficiency. Organizations. International Coaching Federation. Member."
+    },
+    {
+      "name": "Emmanuelle Bontemps",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/emmanuelle-bontemps-68033650",
+      "snippet": "I\u2019m thrilled to announce that I\u2019ve just earned my Executive Coaching Certificate from HEC Paris Executive Education ! (Version en Fran\u00e7ais\u2026 Aim\u00e9 par Emmanuelle Bontemps."
+    },
+    {
+      "name": "Elaine LEEN",
+      "headline": "Executive Coach & Superviseur",
+      "company": "Eviter la",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/elaineleencoach",
+      "snippet": "Executive Coaching & Supervision - Team Effectiveness & Leadership Development janv. 2026 - aujourd\u2019hui 1 an France & Europe Specialties: Top team coaching * C-level executive coaching * Engaging and "
+    },
+    {
+      "name": "Rochelle Giametta",
+      "headline": "Executive Function Coach",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/rochelle-giametta-b0651434",
+      "snippet": "Executive Function Coach | College & Career Advisor (UC Berkeley Practicum) | Empowering Adolescents to Shine \u00b7 With a multifaceted background in adolescent student support, high school ..."
+    },
+    {
+      "name": "Tassadit ALI",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/tassadit-ali-090a5648",
+      "snippet": "Mar 6, 2025 \u00b7 \ud83d\udd39 Executive Coach HEC Certified | DRH International | Strategic HR\u2026 \u00b7 Exp\u00e9rience : AVIV Group \u00b7 Formation : HEC Paris \u00b7 Lieu : Boulogne-Billancourt \u00b7 500 relations ou plus sur LinkedIn.."
+    },
+    {
+      "name": "Florence Daumarie",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/florence-daumarie-0671921a",
+      "snippet": "Consultez le profil de Florence Daumarie sur LinkedIn, une communaut\u00e9 professionnelle d\u2019un milliard de membres.Devenir coach de managers, dirigeants et \u00e9quipes avec le dipl\u00f4me universitaire Executive "
+    },
+    {
+      "name": "Niki Anandi Koulouri",
+      "headline": null,
+      "company": "Growth Leadership",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/nikikoulouri",
+      "snippet": "I am a Human Resources Consultant, Trainer/ Facilitator, and Coach. I have over 20 years\u2026 \u00b7 \u0395\u03bc\u03c0\u03b5\u03b9\u03c1\u03af\u03b1: Growth Leadership \u00b7 \u03a4\u03bf\u03c0\u03bf\u03b8\u03b5\u03c3\u03af\u03b1: N\u00e9a Sm\u00fdrni \u00b7 500+ \u03c3\u03c5\u03bd\u03b4\u03ad\u03c3\u03b5\u03b9\u03c2 \u03c3\u03c4\u03bf LinkedIn."
+    },
+    {
+      "name": "Laurence FAURE",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/laurence-faure-coachetalents",
+      "snippet": "Orientaction - Ecole Sup\u00e9rieure de Coaching, Paris Master 1 (M1) Coaching personnel, professionnel, \u00e9tudiant et scolaire Coach professionnel certifi\u00e9 2017 - 2018"
+    },
+    {
+      "name": "Jan Broders",
+      "headline": "PCC - Executive Coach for leaders who feel stuck ...",
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/janbroders",
+      "snippet": "People who suspect they're \"too nice\" for the corporate game, and wonder if the only way up is to harden into someone they don't recognize. What 4,000 hours of coaching have taught me is..."
+    },
+    {
+      "name": "Guide Mother",
+      "headline": null,
+      "company": null,
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/guide-mother-55382b29a",
+      "snippet": "Services offered. Life Coaching. Executive Coaching. Work preference. In person or remote."
+    },
+    {
+      "name": "Arnaud Delphin",
+      "headline": null,
+      "company": "CAP DIRIGEANT - Outplacement",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/ardelphin",
+      "snippet": "Executive Coach & Outplacer, j'aide les dirigeants et leurs \u00e9quipes \u00e0 r\u00e9ussir toutes\u2026 \u00b7 Exp\u00e9rience : CAP DIRIGEANT - Outplacement & Coaching de dirigeants \u00b7 Formation..."
+    },
+    {
+      "name": "Marie-No\u00eblle DURAND",
+      "headline": null,
+      "company": "DESOUCHE - Association Cadres",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/marienoelleduranddesouche",
+      "snippet": "Coach de managers et de dirigeants, superviseure de coachs, psychopraticienne et\u2026Consultez le profil de Marie-No\u00eblle DURAND -DESOUCHE sur LinkedIn, une communaut\u00e9 professionnelle d\u2019un milliard de memb"
+    },
+    {
+      "name": "Anna CARTER",
+      "headline": null,
+      "company": "Ind\u00e9pendant",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/anna-carter-6b73ba197",
+      "snippet": "Graphique Coach professionnel certifi\u00e9. Coach professionnel certifi\u00e9. Acad\u00e9mie du Coaching. D\u00e9livrance le janv."
+    },
+    {
+      "name": "Aur\u00e9lien Duchalet",
+      "headline": null,
+      "company": "DNA SERVICES",
+      "location": null,
+      "linkedin_url": "https://www.linkedin.com/in/aur\u00e9lien-duchalet-a5575bb",
+      "snippet": "Formateur certifiant. Coach ex\u00e9cutif. Pas le genre \u00e0 vendre un framework et\u2026 \u00b7 Exp\u00e9rience : DNA SERVICES \u00b7 Formation : ESSEC Business School \u00b7 Lieu : France \u00b7 500 relations ou plus sur LinkedIn."
+    },
+    {
+      "name": "Jean-Luc DANGOISSE",
+      "headline": "Coach & Formateur en Management",
+      "company": null,
+      "location": "Paris",
+      "linkedin_url": "https://www.linkedin.com/in/jldangoisse",
+      "snippet": "Coach & Formateur en Management. Paris et p\u00e9riph\u00e9rie.Une des principales missions du Coach professionnel est bien \u00e9videmment d\u2019\u00eatre attentif au contenu apport\u00e9 par son\u2026"
+    },
+    {
+      "name": "Allana Rennick",
+      "headline": null,
+      "company": "Wife",
+      "location": "Longview",
+      "linkedin_url": "https://www.linkedin.com/in/allana-rennick-b85329266",
+      "snippet": "Wife | CEO | Coach \u00b7 Experience: Self-employed \u00b7 Location: Longview. View Allana Rennick\u2019s profile on LinkedIn, a professional community of 1 billion members."
+    }
+  ]
+}
