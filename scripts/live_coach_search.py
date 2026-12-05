@@ -58,7 +58,7 @@ class EngineTally(logging.Handler):
     _field = re.compile(r"(\w+)=(\"[^\"]*\"|\S+)")
 
     def __init__(self) -> None:
-        super().__init__(level=logging.INFO)
+        super().__init__(level=logging.DEBUG)
         self.ok: Counter[str] = Counter()
         self.empty: Counter[str] = Counter()
         self.answers: dict[str, Counter[str]] = defaultdict(Counter)

@@ -77,6 +77,10 @@ def normalize_title(value: str) -> str:
     return _fold(value)
 
 
+#: Width of every ``identity_key`` column.
+IDENTITY_KEY_MAX = 64
+
+
 def identity_key(
     *,
     linkedin_url: str = "",
@@ -87,7 +91,14 @@ def identity_key(
     """Return a dedup key, or "" when the candidate cannot be identified safely."""
     profile = normalize_linkedin_url(linkedin_url)
     if profile:
-        return f"li:{profile.rsplit('/', 1)[-1]}"
+        slug = profile.rsplit('/', 1)[-1]
+        key = f"li:{slug}"
+        if len(key) > IDENTITY_KEY_MAX:
+            # Identity columns are VARCHAR(64). Long vanity slugs
+            # ("bernd-ziethen-executivesearch-personalberatung-...") crashed the
+            # whole discovery job on Postgres; hash them to a stable short key.
+            return f"lih:{hashlib.sha256(slug.encode()).hexdigest()[:40]}"
+        return key
 
     person = normalize_name(name)
     employer = normalize_company(company)

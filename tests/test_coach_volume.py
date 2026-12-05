@@ -390,3 +390,13 @@ def test_once_an_engine_misses_proven_engines_go_before_untried_ones():
     d._note_answer(proven, True)
     d._issued = 1
     assert d._ordered_for_next_query()[0].name == "proven#0"
+
+
+def test_a_long_linkedin_slug_still_fits_the_identity_column():
+    from backend.services.identity import IDENTITY_KEY_MAX, identity_key
+
+    url = "https://de.linkedin.com/in/bernd-ziethen-executivesearch-personalberatung-interimmanagement-50plus/en"
+    key = identity_key(linkedin_url=url)
+    assert key and len(key) <= IDENTITY_KEY_MAX
+    assert key == identity_key(linkedin_url=url.replace("de.", "www."))
+    assert identity_key(linkedin_url="https://www.linkedin.com/in/anna-lind") == "li:anna-lind"
