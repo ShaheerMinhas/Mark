@@ -36,7 +36,7 @@ DEFAULT_BACKENDS: tuple[tuple[str, float], ...] = (
     # Yandex's public site-search page still answers ``site:linkedin.com/in``
     # with ~6 real profiles per query when Brave/DuckDuckGo/Startpage challenge
     # the host. It was in the 1 December rotation that produced ~1,170 leads.
-    ("yandex", 2.5),
+    ("yandex", 1.5),
     ("duckduckgo", 8.0),
     ("brave", 6.0),
     ("mojeek", 6.0),

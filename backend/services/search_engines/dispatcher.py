@@ -180,6 +180,7 @@ class EngineDispatcher:
                 empty = empty or response
             else:
                 health.record_failure(engine.name, response.outcome)
+                self._note_answer(engine, False)
                 log_event(
                     logger,
                     "engine.failed",
