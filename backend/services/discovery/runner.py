@@ -54,6 +54,32 @@ MAX_PAGES_PER_QUERY = 5
 #: candidates that were not already in the pool.
 NEW_CANDIDATE_THRESHOLD = 2
 
+#: Follow-up pages fetched before judging whether they are worth it for this
+#: search. On Railway every page-2 request (Yahoo and Yandex alike) came back
+#: empty: 36 of 336 Europe queries, some taking 15-25s each.
+DEEP_PAGE_PROBES = 6
+#: Share of follow-up pages that must return hits to keep queueing more.
+DEEP_PAGE_MIN_YIELD = 0.2
+
+
+class DeepPages:
+    """Tracks whether follow-up pages return anything during one search."""
+
+    def __init__(self) -> None:
+        self.tried = 0
+        self.productive = 0
+
+    def record(self, spec: QuerySpec, hits: int) -> None:
+        if spec.page > 1:
+            self.tried += 1
+            if hits:
+                self.productive += 1
+
+    def worth_it(self) -> bool:
+        if self.tried < DEEP_PAGE_PROBES:
+            return True
+        return self.productive >= DEEP_PAGE_MIN_YIELD * self.tried
+
 #: Backstop only. A rate-limited query has already been offered to every healthy
 #: engine, and each engine benches itself, so one throttled host no longer stops
 #: a search: discovery pauses when *every* engine is cooling down (see
@@ -184,8 +210,11 @@ def _accept_hits(
     *,
     from_cache: bool,
     queued_pages: set[str],
+    deep_pages: DeepPages | None = None,
 ) -> QuerySpec | None:
     """Persist candidates for a successful query. Returns a follow-up page, if any."""
+    if deep_pages is not None:
+        deep_pages.record(spec, len(response.hits))
     extracted = extract_candidates(response.hits)
     inserted, duplicates = writer.add_many(extracted, query_text=spec.text)
     _record_run(
@@ -234,6 +263,7 @@ def _accept_hits(
         len(response.hits) >= SECOND_PAGE_THRESHOLD
         and inserted >= NEW_CANDIDATE_THRESHOLD
         and spec.page < MAX_PAGES_PER_QUERY
+        and (deep_pages is None or deep_pages.worth_it())
     ):
         follow_up = second_page(spec)
         if follow_up.hash not in queued_pages:
@@ -386,6 +416,7 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
     writer = CandidateWriter(db, job.id)
     pending: list[QuerySpec] = list(specs)
     queued_pages: set[str] = set()
+    deep_pages = DeepPages()
     rate_limit_streak = 0
     attempted = 0
     tries: dict[str, int] = {}
@@ -519,6 +550,7 @@ def run_discovery(db: Session, job: SearchJob, *, final_attempt: bool = True) ->
                         response,
                         from_cache=from_cache,
                         queued_pages=queued_pages,
+                        deep_pages=deep_pages,
                     )
                     if follow_up is not None:
                         pending.append(follow_up)
