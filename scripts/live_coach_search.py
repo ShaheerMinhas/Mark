@@ -222,6 +222,7 @@ def run_case(key: str, out_dir: Path, timeout: float) -> dict:
             "company": l.company_name,
             "location": l.personal_location,
             "linkedin_url": l.linkedin_url,
+            "snippet": (l.raw_snippet or "")[:200],
         }
         for l in leads[:: max(1, len(leads) // 25)][:25]
     ]
