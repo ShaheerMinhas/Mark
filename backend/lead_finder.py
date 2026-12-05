@@ -977,6 +977,13 @@ def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt:
             or _has_marketing_cue((body or "")[:280])
         )
     focus = f"{head}\n{_experience_line(body)}\n{(body or '')[:220]}"
+    from backend.services.discovery.coach_terms import is_coach_search, title_matches_coach
+
+    if is_coach_search(titles, prompt):
+        # Coaches write their role in many languages and as compounds
+        # ("Karrierecoach", "coach de dirigeants"); a literal phrase match on
+        # "Career Coach" rejected most of what the multilingual plan found.
+        return title_matches_coach(focus, titles, prompt)
     for job in titles:
         phrase = re.escape(job.strip())
         if phrase and re.search(rf"(?i)(?<![a-z0-9]){phrase}(?![a-z0-9])", focus):
@@ -1083,13 +1090,15 @@ def person_location_matches(location_field: str, requested: str, prompt: str = "
             return False
         return _has_us_cue(field)
 
-    from backend.services.discovery.queries import expand_geography, region_countries
+    from backend.services.discovery.queries import expand_geography, place_tokens, region_countries
 
     wanted: list[str] = []
     for part in _as_list(asked):
         wanted.append(part)
         wanted.extend(region_countries(part))
         wanted.extend(expand_geography(part, ""))
+        # Local spellings ("Deutschland", "München") and sub-regions ("Bavaria").
+        wanted.extend(place_tokens(part, ""))
     tokens = {(place or "").strip().lower() for place in wanted if (place or "").strip()}
     # "Berlin" is a place. "Dan Berlin" is a name that happens to contain one.
     if "," not in field and field.lower() not in tokens and not _looks_like_location(field):
@@ -1102,6 +1111,86 @@ def person_location_matches(location_field: str, requested: str, prompt: str = "
         if re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", hay):
             return True
     return False
+
+
+_PLACE_CACHE: dict[str, tuple[list[str], list[str]]] = {}
+
+_OUTSIDE_EXTRA = (
+    "united states", "usa", "canada", "australia", "new zealand", "india", "pakistan",
+    "nigeria", "kenya", "south africa", "brazil", "mexico", "argentina", "colombia", "chile",
+    "peru", "philippines", "indonesia", "malaysia", "singapore", "japan", "china", "hong kong",
+    "united arab emirates", "uae", "dubai", "saudi arabia", "qatar", "egypt", "israel", "turkey",
+    "california", "texas", "florida", "new york", "illinois", "ontario", "quebec", "sacramento",
+    "los angeles", "san francisco", "chicago", "boston", "seattle", "atlanta", "toronto",
+    "vancouver", "sydney", "melbourne", "mumbai", "bangalore", "lagos", "nairobi", "johannesburg",
+    "cape town", "sao paulo", "são paulo", "bogota", "manila", "russia", "ukraine", "belarus",
+)
+
+
+def _scope_places(requested: str, prompt: str) -> tuple[list[str], list[str]]:
+    """(inside, outside) place names for a requested location, lower-case."""
+    key = f"{requested}|{prompt}".lower()
+    cached = _PLACE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    from backend.services.discovery.queries import known_places, place_tokens
+
+    inside = {p.lower() for p in place_tokens(requested, prompt) if len(p) >= 3}
+    for part in _as_list(requested):
+        inside.add(part.lower())
+    outside = {p.lower() for p in [*known_places(), *_OUTSIDE_EXTRA] if len(p) >= 3} - inside
+    # A city that shares its name with a place inside the scope is not evidence of
+    # being elsewhere.
+    result = (sorted(inside, key=len, reverse=True), sorted(outside, key=len, reverse=True))
+    if len(_PLACE_CACHE) > 256:
+        _PLACE_CACHE.clear()
+    _PLACE_CACHE[key] = result
+    return result
+
+
+def _mentions(text: str, places: list[str]) -> str:
+    hay = (text or "").lower()
+    if not hay:
+        return ""
+    for place in places:
+        if place in hay and re.search(rf"(?<![a-zà-ÿ0-9]){re.escape(place)}(?![a-zà-ÿ0-9])", hay):
+            return place
+    return ""
+
+
+def location_verdict(
+    location_field: str,
+    evidence: str,
+    requested: str,
+    prompt: str = "",
+    *,
+    person: str = "",
+) -> str:
+    """Classify a candidate's place for a region or country search.
+
+    ``"match"``: the location field, or failing that the headline/snippet, names
+    a place inside the requested area. ``"conflict"``: the location field names a
+    place outside it and nothing inside. ``"unknown"``: neither (often an empty
+    field). The person's own name is ignored, so "Erica Madrid" in Sacramento
+    is not a Madrid lead.
+    """
+    if not (requested or "").strip():
+        return "match"
+    inside, outside = _scope_places(requested, prompt)
+    field = re.sub(r"\s+", " ", location_field or "").strip()
+    if field and not _SCHOOL_LOCATION.search(field):
+        if person_location_matches(field, requested, prompt) or _mentions(field, inside):
+            return "match"
+        if _mentions(field, outside):
+            return "conflict"
+    text = evidence or ""
+    for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
+        if len(token) >= 3:
+            text = re.sub(rf"(?i)(?<![a-zà-ÿ]){re.escape(token)}(?![a-zà-ÿ])", " ", text)
+    found_inside = _mentions(text, inside)
+    if found_inside and not (field and _mentions(field, outside)):
+        return "match"
+    return "unknown"
 
 
 _US_SEARCH_REGIONS = (

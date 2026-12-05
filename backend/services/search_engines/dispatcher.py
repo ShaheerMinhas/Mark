@@ -33,6 +33,14 @@ EMPTY_STREAK_DEMOTE = 3
 #: Every Nth query ignores demotion, so a backend that recovers is noticed.
 PROBE_EVERY = 12
 
+#: Recent share of answers with usable hits, per backend (moving average). The
+#: backend that is actually returning profiles is asked first, so each query does
+#: not first wait out the pacing of hosts that are answering empty or challenged.
+_INITIAL_YIELD = 0.5
+_YIELD_WEIGHT = 0.3
+#: Below this recent yield a backend is tried after the productive ones.
+_QUIET_YIELD = 0.3
+
 
 def _backend_of(engine: Any) -> str:
     return getattr(engine, "backend", None) or engine.name.split(":", 1)[-1].split("#", 1)[0]
@@ -46,12 +54,19 @@ class EngineDispatcher:
         self._cycle = itertools.cycle(range(len(self._engines))) if self._engines else None
         self._lock = threading.Lock()
         self._empty_streak: dict[str, int] = {}
+        self._yield: dict[str, float] = {}
         self._issued = 0
 
     def _note_answer(self, engine: Any, productive: bool) -> None:
         backend = _backend_of(engine)
         with self._lock:
             self._empty_streak[backend] = 0 if productive else self._empty_streak.get(backend, 0) + 1
+            prior = self._yield.get(backend, _INITIAL_YIELD)
+            self._yield[backend] = prior * (1 - _YIELD_WEIGHT) + (1.0 if productive else 0.0) * _YIELD_WEIGHT
+
+    def yield_scores(self) -> dict[str, float]:
+        with self._lock:
+            return {k: round(v, 2) for k, v in self._yield.items()}
 
     def demoted(self) -> list[str]:
         with self._lock:
@@ -86,6 +101,7 @@ class EngineDispatcher:
             self._issued += 1
             probe = self._issued % PROBE_EVERY == 0
             streaks = dict(self._empty_streak)
+            yields = dict(self._yield)
         count = len(self._engines)
         rotated = [self._engines[(start + offset) % count] for offset in range(count)]
         healthy = [e for e in rotated if not health.is_blocked(e.name)]
@@ -110,8 +126,14 @@ class EngineDispatcher:
                 if bucket:
                     interleaved.append(bucket.pop(0))
         if not probe:
-            # Stable: productive backends keep their rotation order, quiet ones go last.
-            interleaved.sort(key=lambda e: streaks.get(_backend_of(e), 0) >= EMPTY_STREAK_DEMOTE)
+            # Stable: backends with a low recent yield, or a run of empty answers,
+            # go last; productive ones keep rotating among themselves.
+            interleaved.sort(
+                key=lambda e: (
+                    streaks.get(_backend_of(e), 0) >= EMPTY_STREAK_DEMOTE,
+                    yields.get(_backend_of(e), _INITIAL_YIELD) < _QUIET_YIELD,
+                )
+            )
         return interleaved
 
     def search(

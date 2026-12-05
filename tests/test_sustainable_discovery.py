@@ -40,10 +40,12 @@ def test_europe_coach_plan_is_large_and_multilingual():
         },
     )
     text = " ".join(spec.text for spec in specs)
+    lowered = text.lower()
     assert len(specs) >= 120, len(specs)
-    assert "Lebensberater" in text
-    assert "Coach de vie" in text
-    assert "Loopbaancoach" in text
+    assert "lebensberater" in lowered
+    assert "coach de vie" in lowered
+    # Life coaching in Dutch; career wording (loopbaancoach) belongs to career searches.
+    assert "levenscoach" in lowered
     assert "Berlin" in text or "Paris" in text
     assert "Madrid" in text
     assert "Amsterdam" in text
