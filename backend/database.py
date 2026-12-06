@@ -136,6 +136,13 @@ _ADDED_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("updated_at", "DATETIME"),
         ("replaced_at", "DATETIME"),
     ),
+    "domain_email_patterns": (
+        ("source", "VARCHAR(32)"),
+        ("mx_host", "VARCHAR(255)"),
+        ("catch_all", "BOOLEAN"),
+        ("smtp_status", "VARCHAR(32)"),
+        ("smtp_checked_at", "DATETIME"),
+    ),
     "discovery_targets": (
         ("criteria", "JSON"),
         ("rotation_cursor", "INTEGER DEFAULT 0"),

@@ -452,6 +452,30 @@ class DomainEmailPattern(Base):
     sample_count: Mapped[int] = mapped_column(Integer, default=0)
     supporting_emails: Mapped[list] = mapped_column(JSON, default=list)
     last_observed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    #: Pattern-fallback bookkeeping. All nullable so adding them is a cheap
+    #: ``ALTER TABLE ... ADD COLUMN`` with no backfill.
+    source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    mx_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    catch_all: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    smtp_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    smtp_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class CompanyEmailDomain(Base):
+    """Employer name -> mail domain, learned by the email pattern fallback.
+
+    An empty ``domain`` is a remembered miss so the same employer is not searched
+    for again on every lead.
+    """
+
+    __tablename__ = "company_email_domains"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_key: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    domain: Mapped[str] = mapped_column(String(255), default="")
+    source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class EmailEvidence(Base):
