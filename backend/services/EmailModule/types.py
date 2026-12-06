@@ -156,3 +156,25 @@ def utc_now() -> str:
 
 def not_found(notes: str = "") -> EmailResult:
     return EmailResult(status=EmailStatus.NOT_FOUND.value, notes=notes, discovered_at=utc_now())
+
+
+def email_label(email: str | None, status: str | None, source: str | None = None) -> str:
+    """Plain confidence label shown next to an address in the UI, API and exports.
+
+    ``guessed`` (format guessed, nothing confirmed) < ``likely`` (format learned
+    from real addresses) < ``found`` (printed on a public page) < ``verified``
+    (a mail server accepted it). Every label is still a usable email.
+    """
+    if not (email or "").strip():
+        return ""
+    status = (status or "").strip().lower()
+    source = (source or "").strip().lower()
+    if source == "pattern_guess":
+        return "guessed"
+    if status == "verified":
+        return "verified"
+    if status in {"inferred", "verify_uncertain"}:
+        return "likely"
+    if status == "unverified":
+        return "unverified"
+    return "found"

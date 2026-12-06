@@ -9,7 +9,8 @@ function scorePct(score) {
   return `${Math.round((score || 0) * 100)}%`;
 }
 
-function statusTone(status) {
+function statusTone(status, source) {
+  if (source === "pattern_guess") return "warn";
   if (status === "verified" || status === "found") return "good";
   if (status === "invalid") return "bad";
   if (status === "unverified" || status === "inferred" || status === "verify_uncertain") return "warn";
@@ -40,17 +41,19 @@ function EmailCell({ lead, onFindOne, looking, lookupBusy }) {
   }
   const sources = Array.isArray(lead.email_evidence) ? lead.email_evidence : [];
   return (
-    <div className={`email-cell email-cell--${statusTone(lead.email_status)}`}>
+    <div className={`email-cell email-cell--${statusTone(lead.email_status, lead.email_source)}`}>
       <a href={`mailto:${lead.email}`}>{lead.email}</a>
       <div className="email-flags">
         {storedLabel ? (
-          <span className={`email-badge email-badge--${statusTone(lead.email_status)}`}>{storedLabel}</span>
+          <span className={`email-badge email-badge--${statusTone(lead.email_status, lead.email_source)}`}>{storedLabel}</span>
         ) : null}
         {lead.email_confidence ? (
           <span className="email-conf">{lead.email_confidence} confidence</span>
         ) : null}
       </div>
-      {lead.email_status === "inferred" ? (
+      {lead.email_source === "pattern_guess" ? (
+        <p className="email-warn">Guessed format {lead.email_pattern || "first.last"} · not verified yet</p>
+      ) : lead.email_status === "inferred" ? (
         <p className="email-warn">Pattern {lead.email_pattern || "unknown"} · not independently found</p>
       ) : null}
       {lead.email_source ? <p className="email-source">Source: {lead.email_source}</p> : null}

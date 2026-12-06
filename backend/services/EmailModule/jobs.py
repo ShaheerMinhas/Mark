@@ -66,10 +66,23 @@ def enrich_lead_record(
         verify=verify,
         force=force,
     )
+    result = _with_pattern_fallback(lead, result)
     apply_result(lead, result)
     db.commit()
     db.refresh(lead)
     return result
+
+
+def _with_pattern_fallback(lead: LeadRecord, result: EmailResult) -> EmailResult:
+    """Next step when the lookup found nothing: domain + format + mail-server check."""
+    if result.email:
+        return result
+    from backend.services.EmailModule.pattern_fallback import fallback_enabled, find_pattern_email
+
+    if not fallback_enabled():
+        return result
+    outcome = find_pattern_email(person_from_lead(lead))
+    return outcome.to_email_result() if outcome.email else result
 
 
 def chunked(items: list[int], size: int) -> Iterable[list[int]]:
