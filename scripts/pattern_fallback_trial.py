@@ -163,6 +163,7 @@ def main() -> None:
                 "pattern_samples": out.pattern_samples,
                 "smtp": out.smtp,
                 "mx": out.mx_host,
+                "addresses_seen": out.addresses_seen,
                 "notes": out.notes,
                 "elapsed": out.elapsed,
             }
@@ -187,6 +188,10 @@ def main() -> None:
         "got_format": sum(1 for r in results if r["pattern"]),
         "format_sources": Counter(r["pattern_source"] for r in results if r["pattern"]),
         "formats": Counter(r["pattern"] for r in results if r["pattern"]),
+        "format_unknown_but_addresses_seen": sum(
+            1 for r in results if r["mx"] and not r["pattern"] and r["addresses_seen"]
+        ),
+        "found_on_page": sum(1 for r in results if r["label"] == "found"),
         "verified": sum(1 for r in results if r["label"] == "verified"),
         "likely": sum(1 for r in results if r["label"] == "likely"),
         "smtp": Counter(r["smtp"] or "-" for r in results),

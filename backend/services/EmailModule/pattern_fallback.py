@@ -191,6 +191,9 @@ _GENERIC_WORDS = {
     "remote", "freelance", "independent", "self", "employed", "private", "practice", "coach", "coaches",
     "trainer", "consultant", "consultants", "advisor", "advisory", "expert", "experts", "speaker",
     "author", "founder", "owner", "partner", "member", "board", "volunteer", "student", "teacher",
+    "counselling", "counseling", "counselor", "counsellor", "numerologie", "numerology",
+    "karriereberater", "karriereberatung", "berufsberatung", "personnel", "astrologie", "hypnose",
+    "sophrologie", "naturopathie", "yoga", "reiki", "bilan", "competences", "orientation",
     "mentor", "mentors", "facilitator", "moderator", "mediator", "mediation", "therapist", "healer",
 }
 
@@ -567,6 +570,8 @@ class FallbackOutcome:
     smtp: str = ""  # accepted | rejected | catch_all | unclear | unavailable | no_mx | skipped
     mx_host: str = ""
     source_url: str = ""
+    #: Addresses at the domain seen on its pages / in search while learning.
+    addresses_seen: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     elapsed: float = 0.0
 
@@ -929,6 +934,7 @@ class PatternFallback:
         out.pattern_samples = int(info.get("samples") or 0)
         out.pattern_confidence = float(info.get("confidence") or 0)
         row = info.get("row") or {}
+        out.addresses_seen = sorted(info.get("emails") or {})[:10]
 
         for email, url in (info.get("emails") or {}).items():
             if match_name(email, person.name):
