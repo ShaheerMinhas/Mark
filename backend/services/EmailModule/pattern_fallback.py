@@ -199,6 +199,8 @@ _GENERIC_WORDS = {
     "counselling", "counseling", "counselor", "counsellor", "numerologie", "numerology",
     "karriereberater", "karriereberatung", "berufsberatung", "personnel", "astrologie", "hypnose",
     "sophrologie", "naturopathie", "yoga", "reiki", "bilan", "competences", "orientation",
+    "facilitatrice", "facilitateur", "formatrice", "formateur", "coachin",
+    "ohio", "texas", "california", "florida", "york", "illinois", "michigan", "virginia",
     "mentor", "mentors", "facilitator", "moderator", "mediator", "mediation", "therapist", "healer",
 }
 
