@@ -707,10 +707,29 @@ SearchFn = Callable[[str, int], list[dict[str, Any]]]
 FetchFn = Callable[[str], str]
 
 
+#: A hung engine call must not hold an email worker for minutes. The pattern
+#: step gives up on one search after this many seconds and moves on.
+SEARCH_DEADLINE = float(os.getenv("MARK_PATTERN_SEARCH_DEADLINE", "40"))
+_search_pool = None
+_search_pool_lock = threading.Lock()
+
+
 def _default_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import TimeoutError as FutureTimeout
+
     from backend.services.ddg import ddg_text
 
-    return ddg_text(query, max_results=max_results)
+    global _search_pool
+    with _search_pool_lock:
+        if _search_pool is None:
+            _search_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="pattern-search")
+    future = _search_pool.submit(ddg_text, query, max_results=max_results)
+    try:
+        return future.result(timeout=SEARCH_DEADLINE)
+    except FutureTimeout:
+        logger.info("pattern fallback search over %.0fs, skipped: %s", SEARCH_DEADLINE, query[:80])
+        return []
 
 
 def _default_fetch(url: str) -> str:
