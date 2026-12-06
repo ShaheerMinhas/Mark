@@ -191,6 +191,7 @@ _GENERIC_WORDS = {
     "remote", "freelance", "independent", "self", "employed", "private", "practice", "coach", "coaches",
     "trainer", "consultant", "consultants", "advisor", "advisory", "expert", "experts", "speaker",
     "author", "founder", "owner", "partner", "member", "board", "volunteer", "student", "teacher",
+    "mentor", "mentors", "facilitator", "moderator", "mediator", "mediation", "therapist", "healer",
 }
 
 
@@ -211,6 +212,14 @@ def registrable_label(domain: str) -> str:
     if len(parts) >= 3 and parts[-2] in _SECOND_LEVEL:
         return parts[-3]
     return parts[-2] if len(parts) >= 2 else (parts[0] if parts else "")
+
+
+def registrable_domain(domain: str) -> str:
+    """``app.smartguide.app`` -> ``smartguide.app``; ``mail.uworx.co.uk`` -> ``uworx.co.uk``."""
+    parts = clean_domain(domain).split(".")
+    if len(parts) >= 3 and parts[-2] in _SECOND_LEVEL and len(parts[-1]) == 2:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:]) if len(parts) >= 2 else ""
 
 
 def company_tokens(company: str) -> list[str]:
@@ -738,7 +747,7 @@ class PatternFallback:
                 if not host or _blocked_host(host) or is_free_domain(host):
                     continue
                 if domain_matches_company(host, company):
-                    return host
+                    return registrable_domain(host) or host
             if hits:
                 break  # the engine answered; a second query rarely helps
         return ""

@@ -472,3 +472,13 @@ def test_known_email_at_unrelated_domain_is_not_the_employer_domain():
     finder, _ = _finder(store, smtp=False)
     out = finder.find(PersonInput(name="Eva Farkas", company_name="Nordlicht Akademie"))
     assert out.domain != "vejlskovgaard.dk"
+
+
+def test_search_hit_on_a_subdomain_gives_the_mail_domain():
+    from backend.services.EmailModule.pattern_fallback import registrable_domain
+
+    assert registrable_domain("app.smartguide.app") == "smartguide.app"
+    assert registrable_domain("mail.uworx.co.uk") == "uworx.co.uk"
+    finder, _ = _finder(search=lambda q, n: [{"href": "https://app.smartguide.app/x"}], smtp=False)
+    out = finder.find(PersonInput(name="Peter Farkas", company_name="Smartguide"))
+    assert out.domain == "smartguide.app"
