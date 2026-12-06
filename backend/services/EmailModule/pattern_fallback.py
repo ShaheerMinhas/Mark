@@ -57,10 +57,13 @@ logger = logging.getLogger(__name__)
 
 VERIFIED = "verified"
 LIKELY = "likely"
+#: The person's own address was printed on a page we read while learning the format.
+FOUND = "found"
 
 #: Results stored on the lead so the UI/export can tell them from found emails.
 SOURCE_VERIFIED = "pattern_smtp"
 SOURCE_LIKELY = "pattern"
+SOURCE_FOUND = "company_website"
 
 PATTERN_TTL_DAYS = 120
 COMPANY_DOMAIN_TTL_DAYS = 60
@@ -485,6 +488,7 @@ class FallbackOutcome:
     pattern_confidence: float = 0.0
     smtp: str = ""  # accepted | rejected | catch_all | unclear | unavailable | no_mx | skipped
     mx_host: str = ""
+    source_url: str = ""
     notes: list[str] = field(default_factory=list)
     elapsed: float = 0.0
 
@@ -508,6 +512,18 @@ class FallbackOutcome:
                 ),
             )
         ]
+        if self.label == FOUND:
+            result.status = EmailStatus.FOUND.value
+            result.confidence = Confidence.HIGH.value
+            result.source = SOURCE_FOUND
+            result.source_url = self.source_url
+            result.pattern = ""
+            result.evidence = [
+                Evidence(type="PUBLIC_WEB", url=self.source_url, observed_at=now,
+                         detail="address printed on a page read by the pattern step")
+            ]
+            result.notes = "pattern fallback: found on page"
+            return result
         if self.label == VERIFIED:
             result.status = EmailStatus.VERIFIED.value
             result.confidence = Confidence.HIGH.value
@@ -682,15 +698,20 @@ class PatternFallback:
             }
         examples = list(self.store.domain_examples(domain))
         source = "known leads" if examples else ""
+        seen: dict[str, str] = {}
         pattern, confidence, count = detect_pattern(examples)
         if not pattern:
-            site_examples = self._site_examples(domain)
+            site_examples, site_emails = self._site_examples(domain)
+            for email, url in site_emails.items():
+                seen.setdefault(email, url)
             if site_examples:
                 examples += site_examples
                 source = "company website"
                 pattern, confidence, count = detect_pattern(examples)
         if not pattern:
-            search_examples = self._search_examples(domain)
+            search_examples, search_emails = self._search_examples(domain)
+            for email, url in search_emails.items():
+                seen.setdefault(email, url)
             if search_examples:
                 examples += search_examples
                 source = "web search"
@@ -711,10 +732,12 @@ class PatternFallback:
             "samples": count,
             "source": source,
             "row": row,
+            "emails": seen,
         }
 
-    def _site_examples(self, domain: str) -> list[tuple[str, str]]:
+    def _site_examples(self, domain: str) -> tuple[list[tuple[str, str]], dict[str, str]]:
         pairs: list[tuple[str, str]] = []
+        seen: dict[str, str] = {}
         fetched = 0
         for path in _SITE_PATHS:
             if fetched >= MAX_SITE_PAGES:
@@ -734,14 +757,17 @@ class PatternFallback:
             fetched += 1
             if not raw:
                 continue
-            found, _emails = examples_from_text(page_text(raw), domain)
+            found, emails = examples_from_text(page_text(raw), domain)
             pairs += found
+            for email in emails:
+                seen.setdefault(email, url)
             if len({e for _n, e in pairs}) >= 2:
                 break
-        return pairs
+        return pairs, seen
 
-    def _search_examples(self, domain: str) -> list[tuple[str, str]]:
+    def _search_examples(self, domain: str) -> tuple[list[tuple[str, str]], dict[str, str]]:
         pairs: list[tuple[str, str]] = []
+        seen: dict[str, str] = {}
         try:
             hits = self.search(f'"@{domain}"', 10) or []
         except Exception:
@@ -750,9 +776,11 @@ class PatternFallback:
             blob = " ".join(
                 str(hit.get(k) or "") for k in ("title", "body", "snippet")
             )
-            found, _emails = examples_from_text(page_text(blob), domain)
+            found, emails = examples_from_text(page_text(blob), domain)
             pairs += found
-        return pairs
+            for email in emails:
+                seen.setdefault(email, str(hit.get("href") or hit.get("link") or hit.get("url") or ""))
+        return pairs, seen
 
     # ---------------------------------------------------------------- verify
 
@@ -813,6 +841,13 @@ class PatternFallback:
         out.pattern_samples = int(info.get("samples") or 0)
         out.pattern_confidence = float(info.get("confidence") or 0)
         row = info.get("row") or {}
+
+        for email, url in (info.get("emails") or {}).items():
+            if match_name(email, person.name):
+                out.email, out.label, out.smtp = email, FOUND, "skipped"
+                out.source_url = url
+                out.notes.append("address published on " + ("the company website" if domain in url else "the web"))
+                return
 
         primary = candidates_for_name(person.name, domain, pattern, limit=3) if pattern else []
         if pattern and not primary:

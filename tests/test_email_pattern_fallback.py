@@ -430,3 +430,17 @@ def test_enrichment_skips_fallback_when_lookup_found_an_email(db, user, monkeypa
                         lambda p: (_ for _ in ()).throw(AssertionError("fallback must not run")))
     enrichment.run_enrichment(db, job)
     assert db.query(LeadRecord).filter_by(search_job_id=job.id).one().email == "anna@acme.io"
+
+
+def test_persons_own_address_on_company_site_is_found_not_guessed():
+    pages = {
+        "https://pia-coaching.dk/": "<p>Velkommen</p>",
+        "https://pia-coaching.dk/impressum": "Kontakt: pia@pia-coaching.dk",
+        "https://pia-coaching.dk/kontakt": "Ring eller skriv",
+    }
+    finder, _ = _finder(fetch=lambda url: pages.get(url, ""), smtp=False)
+    out = finder.find(PersonInput(name="Pia Thurøe", company_domain="pia-coaching.dk"))
+    assert (out.email, out.label) == ("pia@pia-coaching.dk", "found")
+    result = out.to_email_result()
+    assert result.status == EmailStatus.FOUND.value and result.source == "company_website"
+    assert result.source_url == "https://pia-coaching.dk/impressum"
