@@ -164,11 +164,44 @@ def _blocked_host(host: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in _NOT_COMPANY_HOSTS)
 
 
+#: Words that, on their own, describe a field rather than name an employer. A
+#: "company" made only of these ("Career", "Life and Leadership", "Finance &
+#: Fintech") is snippet noise and would match random domains.
+_GENERIC_WORDS = {
+    "career", "careers", "karriere", "carriere", "life", "leadership", "business", "services",
+    "service", "education", "innovation", "finance", "fintech", "training", "supervision",
+    "coaching", "consulting", "management", "marketing", "sales", "hr", "people", "change",
+    "transformation", "wellbeing", "health", "mindset", "development", "strategy", "growth",
+    "communication", "communications", "mentoring", "therapy", "psychology", "personal",
+    "professional", "executive", "leadership", "team", "teams", "organisation", "organization",
+    "organizational", "organisational", "learning", "talent", "culture", "performance", "success",
+    "work", "worklife", "balance", "mindfulness", "wellness", "systemic", "systemisches",
+    "beratung", "entwicklung", "fuhrung", "fuehrung", "personalentwicklung", "unternehmensberatung",
+    "conseil", "formation", "accompagnement", "developpement", "bien", "etre", "vie", "carriere",
+    "sport", "sports", "media", "digital", "tech", "technology", "art", "arts", "design",
+    "research", "science", "sciences", "engineering", "industry", "industrie", "energy", "retail",
+    "hospitality", "tourism", "real", "estate", "insurance", "banking", "legal", "law", "medical",
+    "healthcare", "pharma", "nonprofit", "ngo", "public", "sector", "government", "network",
+    "networks", "community", "academy", "school", "projects", "project", "solutions", "europe",
+    "romania", "romania", "france", "germany", "deutschland", "italia", "italy", "spain", "espana",
+    "netherlands", "nederland", "belgium", "belgique", "suisse", "schweiz", "switzerland", "austria",
+    "osterreich", "oesterreich", "denmark", "danmark", "sweden", "sverige", "norway", "norge",
+    "finland", "suomi", "poland", "polska", "portugal", "ireland", "uk", "london", "paris", "berlin",
+    "munich", "munchen", "muenchen", "hamburg", "lyon", "global", "international", "world", "online",
+    "remote", "freelance", "independent", "self", "employed", "private", "practice", "coach", "coaches",
+    "trainer", "consultant", "consultants", "advisor", "advisory", "expert", "experts", "speaker",
+    "author", "founder", "owner", "partner", "member", "board", "volunteer", "student", "teacher",
+}
+
+
 def usable_employer(company: str) -> bool:
     from backend.services.CompanyModule.finder import is_usable_company
 
     name = (company or "").strip()
     if not name or _NOT_EMPLOYER.match(name):
+        return False
+    tokens = company_tokens(name)
+    if not tokens or all(t in _GENERIC_WORDS for t in tokens):
         return False
     return is_usable_company(name)
 
@@ -273,6 +306,42 @@ def examples_from_text(text: str, domain: str) -> tuple[list[tuple[str, str]], l
                 pairs.append((cand, email))
                 break
     return pairs, emails
+
+
+_ROLE_WORDS = {
+    "info", "contact", "kontakt", "office", "hello", "hallo", "bonjour", "team", "sales", "support",
+    "service", "press", "presse", "media", "jobs", "career", "careers", "karriere", "hr", "admin",
+    "billing", "invoice", "rechnung", "accounting", "buchhaltung", "marketing", "events", "post",
+    "mail", "webmaster", "privacy", "datenschutz", "legal", "compliance", "investor", "investors",
+    "ir", "news", "newsletter", "noreply", "no", "reply", "help", "booking", "reservation",
+    "bewerbung", "recrutement", "accueil", "direction", "secretariat", "sekretariat", "zentrale",
+}
+
+
+def pattern_from_shapes(emails: list[str]) -> tuple[str | None, int]:
+    """Format from unnamed addresses when at least two agree on a two-word shape.
+
+    ``philippe.balducchi@`` and ``julie.kitcher@`` -> ``first.last``. Single-word
+    locals are ambiguous (``first`` vs ``flast``) and never count.
+    """
+    shapes: Counter[str] = Counter()
+    for email in emails:
+        local = (email or "").split("@", 1)[0].lower()
+        for sep, fmt in ((".", "first.last"), ("_", "first_last"), ("-", "first-last")):
+            parts = local.split(sep)
+            if (
+                len(parts) == 2
+                and all(re.fullmatch(r"[a-z]{2,}", p) for p in parts)
+                and not any(p in _ROLE_WORDS for p in parts)
+            ):
+                shapes[fmt] += 1
+                break
+    if not shapes:
+        return None, 0
+    fmt, count = shapes.most_common(1)[0]
+    if count >= 2 and count == sum(shapes.values()):
+        return fmt, count
+    return None, 0
 
 
 # ------------------------------------------------------------------------- store
@@ -539,7 +608,9 @@ class FallbackOutcome:
         else:
             result.status = EmailStatus.INFERRED.value
             result.confidence = (
-                Confidence.MEDIUM.value if self.pattern_samples >= 2 else Confidence.LOW.value
+                Confidence.MEDIUM.value
+                if self.pattern_samples >= 2 and self.pattern_source != "address shape"
+                else Confidence.LOW.value
             )
             result.source = SOURCE_LIKELY
             vstatus = VerifyStatus.ACCEPT_ALL.value if self.smtp == "catch_all" else VerifyStatus.UNKNOWN.value
@@ -641,7 +712,9 @@ class PatternFallback:
             votes = Counter(
                 e.rsplit("@", 1)[1].lower()
                 for e in self.store.known_company_emails(company)
-                if "@" in e and not is_free_domain(e.rsplit("@", 1)[1])
+                if "@" in e
+                and not is_free_domain(e.rsplit("@", 1)[1])
+                and domain_matches_company(e.rsplit("@", 1)[1], company)
             )
             if votes:
                 domain = votes.most_common(1)[0][0]
@@ -654,7 +727,7 @@ class PatternFallback:
     def _search_domain(self, company: str) -> str:
         from urllib.parse import urlparse
 
-        for query in (f'"{company}" official website', f"{company} website kontakt impressum"):
+        for query in (f'"{company}" official website',):
             try:
                 hits = self.search(query, 8) or []
             except Exception:
@@ -716,6 +789,12 @@ class PatternFallback:
                 examples += search_examples
                 source = "web search"
                 pattern, confidence, count = detect_pattern(examples)
+        if not pattern:
+            shaped, shape_count = pattern_from_shapes(list(seen))
+            if shaped:
+                pattern, confidence, count = shaped, 0.3, shape_count
+                source = "address shape"
+                examples += [("", e) for e in seen]
         if pattern:
             supporting = sorted({e.lower() for _n, e in examples})[:10]
             self.store.save_pattern(

@@ -444,3 +444,31 @@ def test_persons_own_address_on_company_site_is_found_not_guessed():
     result = out.to_email_result()
     assert result.status == EmailStatus.FOUND.value and result.source == "company_website"
     assert result.source_url == "https://pia-coaching.dk/impressum"
+
+
+def test_unnamed_addresses_agreeing_on_shape_give_low_confidence_format():
+    def search(query, n):
+        if query == '"@airbus.com"':
+            return [{"title": "Press release", "body": "philippe.balducchi@airbus.com julie.kitcher@airbus.com info@airbus.com"}]
+        return []
+
+    finder, _ = _finder(search=search, smtp=False)
+    out = finder.find(PersonInput(name="Michel Farssac", company_domain="airbus.com"))
+    assert out.pattern == "first.last" and out.pattern_source == "address shape"
+    assert out.email == "michel.farssac@airbus.com" and out.label == LIKELY
+    assert out.to_email_result().confidence == "low"
+
+
+def test_generic_field_names_are_not_employers():
+    for name in ("Career", "Life and Leadership", "Finance & Fintech", "Education & Innovation",
+                 "services", "România", "Training und Supervision"):
+        assert not usable_employer(name), name
+    for name in ("Airbus", "Akkodis", "TU Delft Solar Boat Team", "HK Handel Midt"):
+        assert usable_employer(name), name
+
+
+def test_known_email_at_unrelated_domain_is_not_the_employer_domain():
+    store = MemoryFallbackStore(people=[("Someone Else", "Nordlicht Akademie", "x@vejlskovgaard.dk")])
+    finder, _ = _finder(store, smtp=False)
+    out = finder.find(PersonInput(name="Eva Farkas", company_name="Nordlicht Akademie"))
+    assert out.domain != "vejlskovgaard.dk"
