@@ -714,22 +714,30 @@ _search_pool = None
 _search_pool_lock = threading.Lock()
 
 
-def _default_search(query: str, max_results: int) -> list[dict[str, Any]]:
+FETCH_DEADLINE = float(os.getenv("MARK_PATTERN_FETCH_DEADLINE", "20"))
+
+
+def _with_deadline(fn: Callable[..., Any], deadline: float, default: Any, *args: Any, **kwargs: Any) -> Any:
+    """Run ``fn`` but stop waiting after ``deadline`` seconds (the call is abandoned)."""
     from concurrent.futures import ThreadPoolExecutor
     from concurrent.futures import TimeoutError as FutureTimeout
-
-    from backend.services.ddg import ddg_text
 
     global _search_pool
     with _search_pool_lock:
         if _search_pool is None:
-            _search_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="pattern-search")
-    future = _search_pool.submit(ddg_text, query, max_results=max_results)
+            _search_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="pattern-net")
+    future = _search_pool.submit(fn, *args, **kwargs)
     try:
-        return future.result(timeout=SEARCH_DEADLINE)
+        return future.result(timeout=deadline)
     except FutureTimeout:
-        logger.info("pattern fallback search over %.0fs, skipped: %s", SEARCH_DEADLINE, query[:80])
-        return []
+        logger.info("pattern fallback call over %.0fs, skipped: %s", deadline, getattr(fn, "__name__", fn))
+        return default
+
+
+def _default_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    from backend.services.ddg import ddg_text
+
+    return _with_deadline(ddg_text, SEARCH_DEADLINE, [], query, max_results=max_results)
 
 
 def _default_fetch(url: str) -> str:
@@ -752,7 +760,8 @@ class PatternFallback:
     ) -> None:
         self.store = store or SqlFallbackStore()
         self.search = search or _default_search
-        self.fetch = fetch or _default_fetch
+        raw_fetch = fetch or _default_fetch
+        self.fetch = lambda url: _with_deadline(raw_fetch, FETCH_DEADLINE, "", url)
         self.mx_lookup = mx_lookup or smtp_check.resolve_mx
         self.smtp_available = smtp_available or smtp_check.port25_available
         self.probe = probe or smtp_check.probe
