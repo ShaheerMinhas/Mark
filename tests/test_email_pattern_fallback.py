@@ -16,6 +16,7 @@ from backend.models import (
 )
 from backend.services.EmailModule import smtp_check
 from backend.services.EmailModule.pattern_fallback import (
+    GUESSED,
     LIKELY,
     VERIFIED,
     FallbackOutcome,
@@ -180,10 +181,38 @@ def test_port25_blocked_falls_back_to_learned_format():
     assert "port 25" in out.to_email_result().verification.detail
 
 
-def test_port25_blocked_and_unknown_format_gives_nothing():
+def test_port25_blocked_and_unknown_format_is_guessed_first_last():
     finder, _ = _finder(smtp=False)
     out = finder.find(PersonInput(name="Anna Lind", company_domain="acme.io"))
-    assert out.email is None and out.label is None
+    assert (out.email, out.label, out.pattern, out.pattern_source) == ("anna.lind@acme.io", GUESSED, "first.last", "guess")
+    result = out.to_email_result()
+    assert result.status == EmailStatus.INFERRED.value
+    assert result.source == "pattern_guess" and result.confidence == "low"
+    assert result.pattern == "first.last"
+    assert result.evidence[0].type == "PATTERN_GUESS"
+    assert "port 25" in result.verification.detail
+
+
+def test_one_person_practice_domain_is_guessed_first():
+    finder, _ = _finder(smtp=False)
+    out = finder.find(PersonInput(name="Pia Thurøe", company_domain="thuroe-coaching.dk"))
+    assert (out.email, out.label, out.pattern) == ("pia@thuroe-coaching.dk", GUESSED, "first")
+    out = finder.find(PersonInput(name="Jürgen Müller", company_domain="juergen-coaching.de"))
+    assert out.email == "juergen@juergen-coaching.de"
+
+
+def test_catch_all_and_unknown_format_is_guessed():
+    finder, _ = _finder(probe=_Probe(catch_all=True))
+    out = finder.find(PersonInput(name="Anna Lind", company_domain="acme.io"))
+    assert (out.email, out.label, out.smtp) == ("anna.lind@acme.io", GUESSED, "catch_all")
+
+
+def test_no_guess_without_mx_or_for_free_and_generic():
+    finder, _ = _finder(smtp=False, mx=())
+    assert finder.find(PersonInput(name="Anna Lind", company_domain="acme.io")).email is None
+    finder, _ = _finder(smtp=False)
+    assert finder.find(PersonInput(name="Anna Lind", company_domain="gmail.com")).email is None
+    assert finder.find(PersonInput(name="Anna Lind", company_name="Life and Leadership")).email is None
 
 
 def test_server_rejects_every_candidate_saves_nothing():

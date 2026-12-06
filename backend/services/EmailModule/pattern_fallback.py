@@ -59,11 +59,16 @@ VERIFIED = "verified"
 LIKELY = "likely"
 #: The person's own address was printed on a page we read while learning the format.
 FOUND = "found"
+#: Lowest confidence: the domain takes mail but its format is unknown and the
+#: server could not be asked, so the most common format was used. Stored with
+#: its pattern and source so a verifier can recheck every guessed row later.
+GUESSED = "guessed"
 
 #: Results stored on the lead so the UI/export can tell them from found emails.
 SOURCE_VERIFIED = "pattern_smtp"
 SOURCE_LIKELY = "pattern"
 SOURCE_FOUND = "company_website"
+SOURCE_GUESSED = "pattern_guess"
 
 PATTERN_TTL_DAYS = 120
 COMPANY_DOMAIN_TTL_DAYS = 60
@@ -607,6 +612,33 @@ class FallbackOutcome:
             ]
             result.notes = "pattern fallback: found on page"
             return result
+        if self.label == GUESSED:
+            result.status = EmailStatus.INFERRED.value
+            result.confidence = Confidence.LOW.value
+            result.source = SOURCE_GUESSED
+            result.verification = Verification(
+                status=VerifyStatus.UNKNOWN.value,
+                checked_at=now,
+                provider="smtp",
+                mx=self.mx_host or "ok",
+                detail="guessed: company format unknown; "
+                + {
+                    "unavailable": "mailbox check could not run here (outbound port 25 blocked)",
+                    "catch_all": "domain accepts every address (catch-all)",
+                    "unclear": "mail server gave no clear answer",
+                }.get(self.smtp, self.smtp or "not checked"),
+            )
+            result.last_verified_at = now
+            result.evidence = [
+                Evidence(
+                    type="PATTERN_GUESS",
+                    observed_at=now,
+                    detail=f"{self.pattern} guessed ({'; '.join(self.notes) or 'no format evidence'}); "
+                    f"domain from {self.domain_source}; recheck when a verifier is available",
+                )
+            ]
+            result.notes = "pattern fallback: guessed; " + "; ".join(self.notes)
+            return result
         if self.label == VERIFIED:
             result.status = EmailStatus.VERIFIED.value
             result.confidence = Confidence.HIGH.value
@@ -650,6 +682,25 @@ def _fresh(when: Any, days: int) -> bool:
     if not isinstance(when, datetime):
         return False
     return datetime.utcnow() - when < timedelta(days=days)
+
+
+def guess_format(person_name: str, domain: str) -> tuple[str, str]:
+    """(format, reason) to use when nothing about the company's format is known.
+
+    ``first`` only when the domain itself carries the person's name (a strong
+    sign of a one-person practice, e.g. ``pia-coaching.dk`` for Pia Thurøe);
+    otherwise ``first.last``, the most common business format.
+    """
+    from backend.services.EmailModule.patterns import name_variants
+
+    label = re.sub(r"[^a-z]", "", registrable_label(domain))
+    variants = name_variants(person_name)
+    if label and variants:
+        firsts = {f.replace("-", "") for f, _m, _l in variants if len(f) >= 3}
+        lasts = {l for _f, _m, l in variants if len(l) >= 4}
+        if any(l in label for l in lasts) or any(label.startswith(f) or label.endswith(f) for f in firsts):
+            return "first", "domain carries the person's name (one-person practice)"
+    return "first.last", "most common business format"
 
 
 SearchFn = Callable[[str, int], list[dict[str, Any]]]
@@ -899,6 +950,9 @@ class PatternFallback:
                 )
             return check
 
+    def _guess(self, person: PersonInput, domain: str, out: FallbackOutcome) -> None:
+        _guess_into(person, domain, out)
+
     # ------------------------------------------------------------------ main
 
     def find(self, person: PersonInput) -> FallbackOutcome:
@@ -952,7 +1006,7 @@ class PatternFallback:
             if primary:
                 out.email, out.label = primary[0], LIKELY
             else:
-                out.notes.append("format unknown and mail server cannot be checked here")
+                self._guess(person, domain, out)
             return
 
         check = self._domain_check(domain, mx, row)
@@ -961,13 +1015,15 @@ class PatternFallback:
             if primary:
                 out.email, out.label = primary[0], LIKELY
             else:
-                out.notes.append("catch-all domain and format unknown")
+                self._guess(person, domain, out)
             return
         if check.catch_all is None:
             out.smtp = "unclear"
             out.notes.append(check.detail)
             if primary:
                 out.email, out.label = primary[0], LIKELY
+            else:
+                self._guess(person, domain, out)
             return
 
         # Server rejects unknown mailboxes: ask it about our candidates.
@@ -985,6 +1041,8 @@ class PatternFallback:
             out.notes.append(res.error or "could not connect")
             if primary:
                 out.email, out.label = primary[0], LIKELY
+            else:
+                self._guess(person, domain, out)
             return
         accepted = [(f, e) for f, e in tries if res.verdict(e) == smtp_check.ACCEPT]
         if accepted:
@@ -1005,8 +1063,26 @@ class PatternFallback:
             out.smtp = "unclear"
             out.email, out.label = primary[0], LIKELY
             return
+        if unclear and not primary and len(unclear) == len(tries):
+            out.smtp = "unclear"
+            self._guess(person, domain, out)
+            return
         out.smtp = "rejected"
         out.notes.append(f"server rejected {len(tries)} candidate(s)")
+
+
+def _guess_into(person: PersonInput, domain: str, out: FallbackOutcome) -> None:
+    fmt, reason = guess_format(person.name, domain)
+    emails = candidates_for_name(person.name, domain, fmt, limit=1)
+    if not emails and fmt != "first":
+        fmt, reason = "first", "only a first name is known"
+        emails = candidates_for_name(person.name, domain, fmt, limit=1)
+    if not emails:
+        out.notes.append("format unknown and the name is too short to guess")
+        return
+    out.email, out.label = emails[0], GUESSED
+    out.pattern, out.pattern_source, out.pattern_samples, out.pattern_confidence = fmt, "guess", 0, 0.1
+    out.notes.append(reason)
 
 
 # ----------------------------------------------------------------- module entry

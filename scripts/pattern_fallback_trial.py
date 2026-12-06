@@ -193,6 +193,8 @@ def main() -> None:
         ),
         "found_on_page": sum(1 for r in results if r["label"] == "found"),
         "verified": sum(1 for r in results if r["label"] == "verified"),
+        "guessed": sum(1 for r in results if r["label"] == "guessed"),
+        "labels": Counter(r["label"] or "none" for r in results),
         "likely": sum(1 for r in results if r["label"] == "likely"),
         "smtp": Counter(r["smtp"] or "-" for r in results),
         "avg_seconds_per_person": round(sum(r["elapsed"] for r in results) / max(1, len(results)), 2),
