@@ -28,6 +28,10 @@ from backend.services import search_state
 from backend.services.CompanyModule import lookup_company
 from backend.services.CompanyModule.finder import is_usable_company
 from backend.services.EmailModule.intelligence import EmailEnrichmentService
+from backend.services.EmailModule.pattern_fallback import (
+    fallback_enabled as pattern_fallback_enabled,
+    find_pattern_email,
+)
 from backend.services.EmailModule.store import MemoryEmailStore
 from backend.services.EmailModule.types import EmailStatus, PersonInput
 from backend.services.PhoneModule import discover_public_phones
@@ -158,6 +162,16 @@ def _network_enrich(snapshot: dict, *, use_providers: bool):
         except Exception as exc:
             first_error = exc
 
+        found = bool(email_result and email_result.email and email_result.status in _FOUND_STATUSES)
+        if first_error is None and not found and pattern_fallback_enabled():
+            try:
+                fallback = _pattern_fallback(snapshot, shim)
+            except Exception:
+                logger.warning("pattern fallback crashed for lead %s", snapshot["id"], exc_info=True)
+                fallback = None
+            if fallback is not None and fallback.email:
+                email_result = fallback
+
     if not snapshot.get("phone"):
         try:
             hits = discover_public_phones(
@@ -173,6 +187,37 @@ def _network_enrich(snapshot: dict, *, use_providers: bool):
     if first_error is not None and email_result is None and phone_hit is None:
         return snapshot["id"], None, None, shim, first_error
     return snapshot["id"], email_result, phone_hit, shim, None
+
+
+def _pattern_fallback(snapshot: dict, shim: "_LeadShim"):
+    """Next step when the normal lookup found nothing: company domain + email
+    format + mail-server check. Returns an ``EmailResult`` with an address, or None."""
+    outcome = find_pattern_email(
+        PersonInput(
+            name=snapshot["name"],
+            job_title=snapshot["title"],
+            company_name=snapshot["company"],
+            company_domain=shim.company_domain or snapshot["domain"],
+            linkedin_url=snapshot["linkedin"],
+            lead_id=snapshot["id"],
+            search_id=snapshot["search_id"],
+        )
+    )
+    log_event(
+        logger,
+        "enrichment.pattern_fallback",
+        lead_id=snapshot["id"],
+        search_id=snapshot["search_id"],
+        domain=outcome.domain or None,
+        domain_source=outcome.domain_source or None,
+        pattern=outcome.pattern or None,
+        smtp=outcome.smtp or None,
+        label=outcome.label,
+        elapsed=outcome.elapsed,
+    )
+    if not outcome.email:
+        return None
+    return outcome.to_email_result()
 
 
 def _apply_email(lead: LeadRecord, result) -> bool:

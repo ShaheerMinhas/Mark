@@ -166,7 +166,18 @@ def name_variants(name: str) -> list[tuple[str, str, str]]:
         f, l = name_parts(name)
         add(normalize_part(f), "", normalize_part(l))
         return out
-    firsts = part_variants(tokens[0].split("-")[0]) or [normalize_part(tokens[0])]
+    first_raw = tokens[0]
+    firsts: list[str] = []
+    if "-" in first_raw.strip("-"):
+        pieces = [p for p in first_raw.split("-") if p]
+        for table_idx in (0, 1):
+            spelled = [(part_variants(p) or [""])[min(table_idx, len(part_variants(p)) - 1)] for p in pieces]
+            for cand in ("-".join(spelled), "".join(spelled)):
+                if cand and cand not in firsts:
+                    firsts.append(cand)
+    for cand in part_variants(first_raw.split("-")[0]) or [normalize_part(first_raw)]:
+        if cand not in firsts:
+            firsts.append(cand)
     if len(tokens) == 1:
         for f in firsts:
             add(f, "", "")
@@ -194,6 +205,12 @@ def name_variants(name: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def _norm_keep_hyphen(value: str) -> str:
+    """Like :func:`normalize_part` but keeps inner hyphens (``hans-peter``)."""
+    cleaned = re.sub(r"[^a-z-]", "", _translit(value or "", _TRANSLIT_PRIMARY))
+    return re.sub(r"-+", "-", cleaned).strip("-")
+
+
 def email_local_domain(email: str) -> tuple[str, str]:
     value = (email or "").strip().lower()
     if "@" not in value:
@@ -218,9 +235,9 @@ def _render(pattern: str, first: str, middle: str, last: str) -> str:
 
 def match_pattern(email: str, first: str, last: str, middle: str = "") -> str | None:
     local, _domain = email_local_domain(email)
-    first = normalize_part(first)
-    last = normalize_part(last)
-    middle = normalize_part(middle)
+    first = _norm_keep_hyphen(first)
+    last = _norm_keep_hyphen(last)
+    middle = _norm_keep_hyphen(middle)
     if not local or not first:
         return None
     for key in _PATTERN_FNS:
@@ -246,9 +263,9 @@ def match_name(email: str, name: str) -> str | None:
 def generate_from_pattern(
     pattern: str, first: str, last: str, domain: str, middle: str = ""
 ) -> str | None:
-    first = normalize_part(first)
-    last = normalize_part(last)
-    middle = normalize_part(middle)
+    first = _norm_keep_hyphen(first)
+    last = _norm_keep_hyphen(last)
+    middle = _norm_keep_hyphen(middle)
     domain = (domain or "").strip().lower().removeprefix("www.")
     if not domain:
         return None
