@@ -25,7 +25,28 @@ const STORED_STATUS_LABELS = {
   not_found: "No email found",
 };
 
+const EMAIL_LABELS = {
+  verified: "Verified",
+  found: "Found",
+  likely: "Likely",
+  guessed: "Guessed",
+  unverified: "Unverified",
+};
+
+/** Confidence tag for an address. Guessed and likely emails are shown like any other. */
+export function emailConfidenceLabel(lead) {
+  if (emailPresence(lead) !== "with_email") return "";
+  const source = String(lead?.email_source || "").trim();
+  const label =
+    String(lead?.email_label || "").trim() ||
+    (source === "pattern_guess" ? "guessed" : "");
+  if (label) return EMAIL_LABELS[label] || label;
+  return "";
+}
+
 export function storedEmailStatusLabel(lead) {
+  const confidence = emailConfidenceLabel(lead);
+  if (confidence) return confidence;
   const status = String(lead?.email_status || "").trim();
   if (!status || emailPresence(lead) !== "with_email") return "";
   return STORED_STATUS_LABELS[status] || status;

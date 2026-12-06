@@ -511,3 +511,44 @@ def test_search_hit_on_a_subdomain_gives_the_mail_domain():
     finder, _ = _finder(search=lambda q, n: [{"href": "https://app.smartguide.app/x"}], smtp=False)
     out = finder.find(PersonInput(name="Peter Farkas", company_name="Smartguide"))
     assert out.domain == "smartguide.app"
+
+
+# ------------------------------------------------- guessed emails are shown
+
+
+def test_email_label_levels():
+    from backend.services.EmailModule.types import email_label
+
+    assert email_label("a@x.io", "inferred", "pattern_guess") == "guessed"
+    assert email_label("a@x.io", "inferred", "pattern") == "likely"
+    assert email_label("a@x.io", "verified", "pattern_smtp") == "verified"
+    assert email_label("a@x.io", "found", "company_website") == "found"
+    assert email_label(None, "not_found", "") == ""
+
+
+def test_guessed_email_is_in_api_and_exports():
+    from backend.schemas import LeadOut
+    from backend.services.export_service import leads_to_csv, leads_to_xml
+
+    lead = {"name": "Anna Lind", "email": "anna.lind@acme.io", "email_status": "inferred",
+            "email_confidence": "low", "email_source": "pattern_guess"}
+    out = LeadOut(**lead).model_dump()
+    assert out["email"] == "anna.lind@acme.io" and out["email_label"] == "guessed"
+    csv_text = leads_to_csv([lead])
+    header, row = csv_text.strip().splitlines()
+    assert "email_label" in header.split(",")
+    assert "anna.lind@acme.io" in row and "guessed" in row
+    assert "<email_label>guessed</email_label>" in leads_to_xml([lead])
+
+
+def test_guessed_email_counts_as_has_email(db, user):
+    from backend.routers.people import _apply_email_filter
+
+    job = SearchJob(name="t", prompt="t", filters={}, owner_id=user.id, status=SearchJobStatus.COMPLETED)
+    db.add(job)
+    db.commit()
+    db.add(LeadRecord(search_job_id=job.id, identity_key="g", name="Anna Lind", email="anna.lind@acme.io",
+                      email_status="inferred", email_source="pattern_guess"))
+    db.commit()
+    q = _apply_email_filter(db.query(LeadRecord), "with_email")
+    assert [l.email for l in q.all()] == ["anna.lind@acme.io"]

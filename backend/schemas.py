@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Optional
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, computed_field, field_validator
 
 from backend.models import AccountType, OrgRole, SearchJobStatus
 
@@ -178,6 +178,14 @@ class LeadOut(BaseModel):
     updated_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def email_label(self) -> str:
+        """guessed / likely / found / verified / unverified; empty when there is no email."""
+        from backend.services.EmailModule.types import email_label
+
+        return email_label(self.email, self.email_status, self.email_source)
 
 
 class SearchJobOut(BaseModel):
