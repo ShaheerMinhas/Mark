@@ -11,12 +11,12 @@ from typing import Any
 
 from backend.lead_finder import (
     _company_from_snippet,
-    _location_from_snippet,
     _looks_like_location,
     _looks_like_role,
     _parse_linkedin_title,
     _role_from_snippet,
 )
+from backend.services.discovery.serp_fields import LOCATION_STATED, extract_labeled_fields, location_from_text
 from backend.services.identity import identity_key, normalize_linkedin_url
 
 
@@ -32,6 +32,7 @@ class ExtractedCandidate:
     raw_snippet: str
     #: Kept for qualification, which matches against the full SERP title.
     serp_title: str = field(default="")
+    location_source: str = ""
 
 
 def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
@@ -53,17 +54,26 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
         if not role:
             role = company
         company = ""
+    fields = extract_labeled_fields(body)
     if not role:
-        role = _role_from_snippet(body)
+        # SERP title role already wins when present; Occupation is a fallback only.
+        role = (hit.get("role") or fields.get("role") or _role_from_snippet(body) or "").strip()
     if not company:
         # The SERP title often carries only "Name - Job Title"; the employer is in
-        # the snippet body. Without this the candidate has no company at all.
-        company = _company_from_snippet(body, name=name)
-    location = _location_from_snippet(body)
+        # the snippet body (or a Works For / Ervaring fact). Without this the
+        # candidate has no company at all.
+        company = (
+            hit.get("company")
+            or fields.get("company")
+            or _company_from_snippet(body, name=name)
+            or ""
+        ).strip()
+    location = location_from_text(hit.get("location") or "") or location_from_text(body)
     if company and _looks_like_location(company):
         if not location:
             location = company
         company = ""
+    location_source = LOCATION_STATED if location else ""
 
     key = identity_key(linkedin_url=normalized, name=name, company=company, title=role)
     if not key:
@@ -75,6 +85,7 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
         title=role,
         company=company,
         location=location,
+        location_source=location_source,
         linkedin_url=normalized,
         source_url=url,
         raw_snippet=(body or serp_title)[:2000],

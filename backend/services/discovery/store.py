@@ -30,6 +30,7 @@ def _row(search_job_id: int, candidate: ExtractedCandidate, query_text: str) -> 
         title=(candidate.title or "")[:255] or None,
         company=(candidate.company or "")[:255] or None,
         location=(candidate.location or "")[:255] or None,
+        location_source=(getattr(candidate, "location_source", None) or "")[:32] or None,
         linkedin_url=candidate.linkedin_url or None,
         linkedin_url_normalized=(candidate.linkedin_url or "")[:255] or None,
         source_url=candidate.source_url or None,

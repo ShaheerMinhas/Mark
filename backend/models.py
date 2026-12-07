@@ -278,6 +278,7 @@ class LeadRecord(Base):
     phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     phone_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
     personal_location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    location_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     ai_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     work_field: Mapped[str | None] = mapped_column(String(255), nullable=True)
     work_designation: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -349,6 +350,7 @@ class SearchCandidate(Base):
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     company: Mapped[str | None] = mapped_column(String(255), nullable=True)
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    location_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     linkedin_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     linkedin_url_normalized: Mapped[str | None] = mapped_column(
         String(255), nullable=True, index=True

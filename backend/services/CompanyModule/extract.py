@@ -17,7 +17,9 @@ _US_GEO_RE = re.compile(rf"\b({_CITY},\s*{_STATE_NAME},\s*United States)\b")
 _CITY_ST_RE = re.compile(rf"\b({_CITY},\s*(?:{_STATE_ABBR}))\b")
 _METRO_RE = re.compile(rf"\b({_CITY} Metropolitan Area)\b")
 _LABELED_RE = re.compile(
-    r"(?i)(?:Location|Standort|Based in)\s*[:\-]?\s*([^·|\n]{2,50})"
+    r"(?i)(?:Location|Locatie|Localisation|Localizaci[oó]n|Localizzazione|"
+    r"Standort|Ubicaci[oó]n|Posizione|Localit[aà]|Posi[cç][aã]o|Based in)"
+    r"\s*[:\-]?\s*([^·|\n]{2,50})"
 )
 _STANDALONE_CITY = re.compile(
     r"(?i)(?:^|[\s·|•,])("
@@ -26,12 +28,16 @@ _STANDALONE_CITY = re.compile(
     r"Brussels|Lisbon|Warsaw|Prague|Budapest|Athens|Lyon|Glasgow"
     r")(?:\s+et\s+p[eé]riph[eé]rie)?(?=$|[\s·|•,])"
 )
+_INTL_COUNTRY = (
+    r"(?:United Kingdom|England|Scotland|Wales|Ireland|Éire|Eire|France|"
+    r"Germany|Deutschland|Spain|España|Espana|Italy|Italia|Netherlands|"
+    r"Nederland|Belgium|Belgi[eë]|Portugal|Poland|Polska|Sweden|Sverige|"
+    r"Norway|Norge|Denmark|Danmark|Austria|Österreich|Osterreich|"
+    r"Switzerland|Suisse|Schweiz|Europe)"
+)
+_PLACE_TOKEN = r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.-]*(?:[ -][A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.-]*)?"
 _INTL_GEO_RE = re.compile(
-    r"\b([A-Z][a-z]+(?:[ -][A-Z][a-z]+)?,\s*"
-    r"(?:[A-Z][a-z]+(?:[ -][A-Z][a-z]+)?,\s*)?"
-    r"(?:United Kingdom|England|Scotland|Wales|Ireland|France|Germany|Spain|"
-    r"Italy|Netherlands|Belgium|Portugal|Poland|Sweden|Norway|Denmark|"
-    r"Austria|Switzerland|Europe))\b"
+    rf"\b({_PLACE_TOKEN},\s*(?:{_PLACE_TOKEN},\s*)?{_INTL_COUNTRY})\b"
 )
 _JUNK = re.compile(
     r"(?i)\b(linkedin|wikipedia|facebook|zoominfo|crunchbase|indeed|glassdoor|"
@@ -62,7 +68,7 @@ def _school_or_name_before(text: str, start: int) -> bool:
     return bool(_SCHOOL_NEAR.search(prefix) or _NAME_BEFORE.search(prefix))
 
 
-def _clean_location(raw: str) -> str:
+def _clean_location(raw: str, *, allow_country: bool = False) -> str:
     loc = re.sub(r"\s+", " ", raw or "").strip(" .;:-")
     loc = loc.split(".")[0].strip()
     loc = re.split(r"\s+[|·]\s+", loc)[0].strip()
@@ -74,7 +80,9 @@ def _clean_location(raw: str) -> str:
         return ""
     if loc.count(" ") >= 6 and "," not in loc:
         return ""
-    if _JUNK.search(loc) or _NOT_GEO.search(loc) or _NOT_PLACE.search(loc):
+    if _JUNK.search(loc) or _NOT_GEO.search(loc):
+        return ""
+    if _NOT_PLACE.search(loc) and not allow_country:
         return ""
     if re.search(r"https?://|www\.", loc, re.I):
         return ""
@@ -99,9 +107,11 @@ def extract_profile_geo(text: str) -> str:
         nested = extract_profile_geo(labeled) if labeled else ""
         if nested:
             return nested
-        cleaned = _clean_location(labeled.split(".")[0])
+        cleaned = _clean_location(labeled.split(".")[0], allow_country=True)
         if cleaned and ("," in cleaned or _CITY_WORDS.match(cleaned)):
             return cleaned
+        if cleaned:
+            return cleaned.split(",")[0].strip()
     match = _US_GEO_RE.search(text)
     if match:
         cleaned = _clean_location(match.group(1))

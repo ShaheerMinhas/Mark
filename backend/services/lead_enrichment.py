@@ -77,7 +77,9 @@ def _clean_company_name(raw: str | None) -> str:
 
 
 def _extract_personal_location(snippet: str) -> str:
-    return extract_profile_geo(snippet)
+    from backend.services.discovery.serp_fields import location_from_text
+
+    return location_from_text(snippet or "")
 
 
 def _generate_ai_description(

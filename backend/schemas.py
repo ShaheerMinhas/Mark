@@ -145,6 +145,7 @@ class LeadOut(BaseModel):
     phone: Optional[str] = None
     phone_source: Optional[str] = None
     personal_location: Optional[str] = None
+    location_source: Optional[str] = None
     ai_description: Optional[str] = None
     work_field: Optional[str] = None
     work_designation: Optional[str] = None
@@ -186,6 +187,15 @@ class LeadOut(BaseModel):
         from backend.services.EmailModule.types import email_label
 
         return email_label(self.email, self.email_status, self.email_source)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def location_label(self) -> str:
+        """``inferred`` when the place was guessed from the company or search country."""
+        if not (self.personal_location or "").strip():
+            return ""
+        source = (self.location_source or "").strip()
+        return "inferred" if source.startswith("inferred") else ""
 
 
 class SearchJobOut(BaseModel):
@@ -335,6 +345,7 @@ class CandidateOut(BaseModel):
     title: Optional[str] = None
     company: Optional[str] = None
     location: Optional[str] = None
+    location_source: Optional[str] = None
     linkedin_url: Optional[str] = None
     query_text: Optional[str] = None
     status: str

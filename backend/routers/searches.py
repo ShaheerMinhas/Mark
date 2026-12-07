@@ -301,6 +301,7 @@ def export_search(
             "email_source": l.email_source,
             "phone": l.phone,
             "personal_location": l.personal_location,
+            "location_source": getattr(l, "location_source", None),
             "ai_description": l.ai_description,
             "work_field": l.work_field,
             "work_designation": l.work_designation,

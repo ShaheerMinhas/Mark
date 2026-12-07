@@ -115,6 +115,8 @@ def _result_url(href: str) -> str:
     raw = unescape(href or "").strip()
     if "uddg=" in raw:
         raw = unquote(raw.split("uddg=", 1)[1].split("&", 1)[0])
+    if "/RU=" in raw:
+        raw = unquote(raw.split("/RU=", 1)[1].split("/RK=", 1)[0].split("/RS=", 1)[0])
     if raw.startswith("//"):
         raw = "https:" + raw
     parsed = urlparse(raw)
@@ -184,6 +186,8 @@ def _yahoo_from_cards(tree) -> list[dict[str, str]]:
             " ",
             " ".join(card.xpath(".//*[contains(@class, 'sw-Card__summary')]//text()")),
         ).strip()
+        whole = re.sub(r"\s+", " ", " ".join(card.xpath(".//text()"))).strip()
+        body = _with_labeled_fields(body, whole)
         hits.append({"title": title, "href": href, "body": body})
     return hits
 
@@ -207,8 +211,106 @@ def _yahoo_from_list(tree) -> list[dict[str, str]]:
             if text and text != title:
                 body = text
                 break
+        whole = re.sub(r"\s+", " ", " ".join(item.xpath(".//text()"))).strip()
+        body = _with_labeled_fields(body, whole)
         seen.add(href)
         hits.append({"title": title, "href": href, "body": body})
+    return hits
+
+
+
+def _collapse(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def _with_labeled_fields(body: str, whole: str) -> str:
+    """Keep Location / Locatie / Works For lines that sit outside the snippet."""
+    from backend.services.discovery.serp_fields import append_facts_to_body, extract_labeled_fields
+
+    fields = extract_labeled_fields(whole)
+    if not fields:
+        return body
+    return append_facts_to_body(body, fields)
+
+
+def parse_yahoo_com(page: str) -> list[dict[str, str]]:
+    """Current search.yahoo.com SERP: ``grp-talgo`` + ``compText`` + ``ul.compInfo`` facts.
+
+    The library parser only reads a ``Text``/``relsrch`` block, so Location,
+    Occupation and Works For in the sibling fact list never reach the lead.
+    """
+    from lxml import html as lhtml
+
+    from backend.services.discovery.serp_fields import append_facts_to_body, extract_labeled_fields
+
+    try:
+        tree = lhtml.fromstring(page or "")
+    except Exception:
+        return []
+    hits: list[dict[str, str]] = []
+    seen: set[str] = set()
+    groups = tree.xpath(
+        "//div[contains(@class,'grp-talgo') and not(contains(@class,'grp-talgo-ext'))"
+        " and .//div[contains(@class,'compTitle')]]"
+    )
+    for group in groups:
+        title_nodes = group.xpath(".//a[contains(@class,'s-title')]") or group.xpath(".//h3//a")
+        if not title_nodes:
+            continue
+        title = _collapse(" ".join(title_nodes[0].xpath(".//text()")))
+        hrefs = title_nodes[0].xpath("./@href") or group.xpath(".//div[contains(@class,'compTitle')]//a/@href")
+        href = _result_url(hrefs[0] if hrefs else "")
+        if not title or not href or href in seen:
+            continue
+        body = ""
+        facts_text = ""
+        sibling = group.getnext()
+        while sibling is not None:
+            cls = sibling.get("class") or ""
+            if "grp-talgo" in cls and "grp-talgo-ext" not in cls:
+                break
+            texts = sibling.xpath(".//div[contains(@class,'compText')]")
+            if texts and not body:
+                body = _collapse(" ".join(texts[0].xpath(".//text()")))
+            infos = sibling.xpath(".//ul[contains(@class,'compInfo')]")
+            if infos and not facts_text:
+                facts_text = "\n".join(_collapse(" ".join(li.xpath(".//text()"))) for li in infos[0].xpath("./li"))
+            sibling = sibling.getnext()
+        fields = extract_labeled_fields(facts_text or body)
+        body = append_facts_to_body(body, fields)
+        seen.add(href)
+        hit = {"title": title, "href": href, "body": body}
+        if fields.get("location"):
+            hit["location"] = fields["location"]
+        if fields.get("company"):
+            hit["company"] = fields["company"]
+        if fields.get("role"):
+            hit["role"] = fields["role"]
+        hits.append(hit)
+    return hits
+
+
+YAHOO_COM_HOST = "search.yahoo.com"
+
+
+def _search_yahoo_com(query: str, *, page: int) -> list[dict[str, str]]:
+    if not _host_allowed(YAHOO_COM_HOST) or not _robots_allow(YAHOO_COM_HOST, "/search"):
+        return []
+    from secrets import token_urlsafe
+
+    start = max(1, (max(page, 1) - 1) * 7 + 1)
+    path = f"/search;_ylt={token_urlsafe(18)};_ylu={token_urlsafe(35)}"
+    url = f"https://{YAHOO_COM_HOST}{path}?p={quote_plus(query)}"
+    if start > 1:
+        url += f"&b={start}"
+    try:
+        hits = parse_yahoo_com(_decode_page(_fetch(url, YAHOO_COM_HOST, timeout=12.0)))
+    except (SsrfError, TimeoutError, OSError):
+        _note_host_block(YAHOO_COM_HOST)
+        return []
+    if not hits:
+        # An empty but healthy page is fine; a block page should cool down.
+        return []
     return hits
 
 
@@ -331,8 +433,10 @@ def search_backend(backend: str, query: str, *, max_results: int, page: int) -> 
     name = (backend or "").split("#", 1)[0].lower()
     quoted = quote_plus(query)
     start = max(0, (max(page, 1) - 1) * 10)
-    if name in {"yahoo", "yahoo_jp"}:
-        hits = _search_yahoo(query, page=page)
+    if name in {"yahoo", "yahoo_jp", "yahoo_com"}:
+        hits = [] if name == "yahoo_com" else _search_yahoo(query, page=page)
+        if not hits:
+            hits = _search_yahoo_com(query, page=page)
     elif name in {"duckduckgo", "ddg"}:
         hits = _search_duckduckgo(query)
     elif name == "brave":
