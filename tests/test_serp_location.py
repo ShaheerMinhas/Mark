@@ -159,3 +159,30 @@ def test_lead_api_and_export_surface_inferred_tag():
     assert "location_label" in LEAD_COLUMNS
     assert _location_label({"personal_location": "Netherlands", "location_source": "inferred_search"}) == "inferred"
     assert _location_label({"personal_location": "Haarlem", "location_source": "stated"}) == ""
+
+
+def test_yahoo_com_uses_aria_label_not_breadcrumb():
+    html = """
+    <div class="grp-talgo">
+      <div class="compTitle">
+        <a class="s-title" aria-label="David Heeneman - Senior Software Engineer at CGI Nederland ..."
+           href="https://rd.search.yahoo.com/x/RU=https%3a%2f%2fnl.linkedin.com%2fin%2fdavid-heeneman-3a836932/RK=2">
+          <span class="title-url">LinkedIn https://nl.linkedin.com › in › david-heeneman-3a836932</span>
+          David Heeneman - Senior Software Engineer at CGI Nederland ...
+        </a>
+      </div>
+    </div>
+    <div class="grp-talgo-ext">
+      <div class="compText">Currently senior consultant</div>
+      <ul class="compInfo richFact-item">
+        <li><label>Location:</label> Haarlem, Noord-Holland, Nederland</li>
+        <li><label>Works For:</label> CGI Nederland</li>
+      </ul>
+    </div>
+    """
+    hits = parse_yahoo_com(html)
+    assert hits and hits[0]["title"].startswith("David Heeneman")
+    candidate = extract_candidate(hits[0])
+    assert candidate is not None
+    assert candidate.name.startswith("David Heeneman")
+    assert "Haarlem" in candidate.location

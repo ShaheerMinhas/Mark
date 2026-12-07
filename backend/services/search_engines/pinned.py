@@ -257,7 +257,14 @@ def parse_yahoo_com(page: str) -> list[dict[str, str]]:
         title_nodes = group.xpath(".//a[contains(@class,'s-title')]") or group.xpath(".//h3//a")
         if not title_nodes:
             continue
-        title = _collapse(" ".join(title_nodes[0].xpath(".//text()")))
+        node = title_nodes[0]
+        title = _collapse(node.get("aria-label") or "")
+        if not title:
+            # Visible title is the link text minus the breadcrumb / URL line.
+            crumbs = node.xpath(".//*[contains(@class,'title-url')]")
+            for crumb in crumbs:
+                crumb.getparent().remove(crumb)
+            title = _collapse(" ".join(node.xpath(".//text()")))
         hrefs = title_nodes[0].xpath("./@href") or group.xpath(".//div[contains(@class,'compTitle')]//a/@href")
         href = _result_url(hrefs[0] if hrefs else "")
         if not title or not href or href in seen:
