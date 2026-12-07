@@ -510,6 +510,7 @@ h2 {
   word-break: break-all;
 }
 
+.location-cell { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 .email-cell { min-width: 12rem; }
 .email-missing { color: var(--ink-soft); font-size: 0.85rem; }
 .email-flags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.25rem; align-items: center; }

@@ -166,10 +166,20 @@ def _mentions_requested_company(companies: Sequence[str], *texts: str) -> bool:
 
 def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str | None, dict]:
     """Return ``(qualified, rejection_reason, filter_match)`` for one candidate."""
+    from backend.services.discovery.serp_fields import LOCATION_STATED, fill_unstated_location
+
     person = candidate.name or ""
     body = candidate.raw_snippet or ""
     role = candidate.title or ""
     company = candidate.company or ""
+    location, source = fill_unstated_location(
+        location=candidate.location or "",
+        company=company,
+        requested=criteria.location,
+    )
+    if location:
+        candidate.location = location
+        candidate.location_source = source or candidate.location_source or LOCATION_STATED
     # The parsed fields are derived from the SERP title, so recombining them
     # reconstructs the text the title-side matchers originally saw.
     haystack_title = f"{person} {role} {company}".strip()
@@ -320,6 +330,8 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
         "identity_confidence": round(id_conf, 2),
         "email_confidence": 0.0,
     }
+    if getattr(candidate, "location_source", None):
+        matched["location_source"] = candidate.location_source
     if score < criteria.min_score:
         return False, RejectionReason.BELOW_SCORE, matched
 

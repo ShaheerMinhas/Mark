@@ -135,6 +135,10 @@ _ADDED_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("score_breakdown", "JSON"),
         ("updated_at", "DATETIME"),
         ("replaced_at", "DATETIME"),
+        ("location_source", "VARCHAR(32)"),
+    ),
+    "search_candidates": (
+        ("location_source", "VARCHAR(32)"),
     ),
     "domain_email_patterns": (
         ("source", "VARCHAR(32)"),

@@ -14,6 +14,8 @@ LEAD_COLUMNS = [
     "email_source",
     "phone",
     "personal_location",
+    "location_source",
+    "location_label",
     "ai_description",
     "work_field",
     "work_designation",
@@ -24,6 +26,15 @@ LEAD_COLUMNS = [
     "activity_status",
     "raw_snippet",
 ]
+
+
+def _location_label(lead: dict) -> str:
+    if lead.get("location_label"):
+        return str(lead["location_label"])
+    if not (lead.get("personal_location") or "").strip():
+        return ""
+    source = str(lead.get("location_source") or "")
+    return "inferred" if source.startswith("inferred") else ""
 
 
 def _label(lead: dict) -> str:
@@ -42,6 +53,7 @@ def leads_to_csv(leads: Iterable[dict]) -> str:
     for lead in leads:
         row = {k: lead.get(k, "") or "" for k in LEAD_COLUMNS}
         row["email_label"] = _label(lead)
+        row["location_label"] = _location_label(lead)
         writer.writerow(row)
     return buf.getvalue()
 
@@ -52,6 +64,11 @@ def leads_to_xml(leads: Iterable[dict], root_name: str = "leads") -> str:
         item = ET.SubElement(root, "lead")
         for key in LEAD_COLUMNS:
             child = ET.SubElement(item, key)
-            child.text = _label(lead) if key == "email_label" else str(lead.get(key) or "")
+            if key == "email_label":
+                child.text = _label(lead)
+            elif key == "location_label":
+                child.text = _location_label(lead)
+            else:
+                child.text = str(lead.get(key) or "")
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode", xml_declaration=True)

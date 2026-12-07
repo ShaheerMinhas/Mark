@@ -87,6 +87,26 @@ function EmailCell({ lead, onFindOne, looking, lookupBusy }) {
   );
 }
 
+function isInferredLocation(lead) {
+  if (!String(lead?.personal_location || "").trim()) return false;
+  const label = String(lead?.location_label || "").trim().toLowerCase();
+  const source = String(lead?.location_source || "").trim().toLowerCase();
+  return label === "inferred" || source.startsWith("inferred");
+}
+
+function LocationCell({ lead }) {
+  const loc = String(lead?.personal_location || "").trim();
+  if (!loc) return dash("");
+  return (
+    <div className="location-cell">
+      <span>{loc}</span>
+      {isInferredLocation(lead) ? (
+        <span className="email-badge email-badge--muted">Inferred</span>
+      ) : null}
+    </div>
+  );
+}
+
 export default function LeadsTable({ leads, onFindOne, lookingId }) {
   if (!leads?.length) {
     return <p className="empty">No leads yet.</p>;
@@ -125,7 +145,7 @@ export default function LeadsTable({ leads, onFindOne, lookingId }) {
                 />
               </td>
               <td>{dash(lead.phone)}</td>
-              <td>{dash(lead.personal_location)}</td>
+              <td><LocationCell lead={lead} /></td>
               <td>{dash(lead.work_field)}</td>
               <td>{dash(lead.company_location)}</td>
               <td className="leads-table-score">{scorePct(lead.relevance_score)}</td>

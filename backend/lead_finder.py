@@ -627,7 +627,9 @@ def _role_from_snippet(body: str) -> str:
 
 
 def _location_from_snippet(body: str) -> str:
-    return extract_profile_geo(body or "")
+    from backend.services.discovery.serp_fields import location_from_text
+
+    return location_from_text(body or "")
 
 
 def _parse_linkedin_title(title: str, body: str = "") -> tuple[str, str, str]:

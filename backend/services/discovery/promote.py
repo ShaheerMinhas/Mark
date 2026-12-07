@@ -64,6 +64,11 @@ def _lead_from_candidate(job: SearchJob, candidate: SearchCandidate) -> LeadReco
         phone=phone or None,
         phone_source="snippet" if phone else None,
         personal_location=base.get("personal_location") or candidate.location,
+        location_source=(
+            (candidate.filter_match or {}).get("location_source")
+            or getattr(candidate, "location_source", None)
+            or None
+        ),
         ai_description=base.get("ai_description"),
         work_field=base.get("work_field"),
         work_designation=base.get("work_designation") or candidate.title,

@@ -46,6 +46,30 @@ const PHONE_FILTERS = [
   { id: "no", label: "No phone" },
 ];
 
+
+function isInferredLocation(person) {
+  if (!String(person?.personal_location || "").trim()) return false;
+  const label = String(person?.location_label || "").trim().toLowerCase();
+  const source = String(person?.location_source || "").trim().toLowerCase();
+  return label === "inferred" || source.startsWith("inferred");
+}
+
+function LocationText({ person, empty = "—" }) {
+  const loc = String(person?.personal_location || "").trim();
+  if (!loc) return empty;
+  return (
+    <>
+      {loc}
+      {isInferredLocation(person) ? (
+        <>
+          {" "}
+          <span className="email-badge email-badge--muted">Inferred</span>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 export default function PeopleView() {
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("");
@@ -521,7 +545,7 @@ export default function PeopleView() {
               <dl className="drawer-facts">
                 <div><dt>Email</dt><dd>{emailPresenceLabel(selected)}{storedEmailStatusLabel(selected) ? ` · ${storedEmailStatusLabel(selected)}` : ""}</dd></div>
                 <div><dt>Phone</dt><dd>{selected.phone || "—"}</dd></div>
-                <div><dt>Location</dt><dd>{selected.personal_location || "—"}</dd></div>
+                <div><dt>Location</dt><dd><LocationText person={selected} /></dd></div>
                 <div><dt>Domain</dt><dd>{selected.company_domain || "—"}</dd></div>
                 <div><dt>LinkedIn</dt><dd>{selected.linkedin_url ? <a href={selected.linkedin_url} target="_blank" rel="noreferrer">Profile</a> : "—"}</dd></div>
               </dl>

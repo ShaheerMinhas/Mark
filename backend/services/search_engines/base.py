@@ -133,6 +133,11 @@ def clean_redirect(url: str) -> str:
         values = parse_qs(parsed.query).get(key, [])
         if values and values[0].startswith("http"):
             return unquote(values[0])
+    # Yahoo: .../RU=https%3a%2f%2fnl.linkedin.com%2fin%2F.../RK=
+    if "/RU=" in raw:
+        target = unquote(raw.split("/RU=", 1)[1].split("/RK=", 1)[0].split("/RS=", 1)[0])
+        if target.startswith("http"):
+            return target
     return raw if raw.startswith("http") else ""
 
 
