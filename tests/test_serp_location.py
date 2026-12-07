@@ -186,3 +186,9 @@ def test_yahoo_com_uses_aria_label_not_breadcrumb():
     assert candidate is not None
     assert candidate.name.startswith("David Heeneman")
     assert "Haarlem" in candidate.location
+
+
+def test_sentence_period_is_not_part_of_a_city_name():
+    text = "Trainer Rots en Water. Rotterdam, Zuid-Holland, Nederland."
+    assert extract_profile_geo(text).startswith("Rotterdam")
+    assert "Rotterdam" in location_from_text(text)

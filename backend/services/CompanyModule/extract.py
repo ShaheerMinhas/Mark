@@ -35,7 +35,13 @@ _INTL_COUNTRY = (
     r"Norway|Norge|Denmark|Danmark|Austria|Österreich|Osterreich|"
     r"Switzerland|Suisse|Schweiz|Europe)"
 )
-_PLACE_TOKEN = r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.-]*(?:[ -][A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.-]*)?"
+# Do not allow a trailing "." in a place token: "Water. Rotterdam, …" must not
+# become the city "Water." (then cleaned to "Water").
+_PLACE_TOKEN = (
+    r"(?:(?:St|Mt|Ft)\.\s+)?"
+    r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’-]*"
+    r"(?:[ -][A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’-]*)?"
+)
 _INTL_GEO_RE = re.compile(
     rf"\b({_PLACE_TOKEN},\s*(?:{_PLACE_TOKEN},\s*)?{_INTL_COUNTRY})\b"
 )
