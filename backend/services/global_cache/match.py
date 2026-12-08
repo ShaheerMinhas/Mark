@@ -22,6 +22,9 @@ class CacheQuery:
     titles: list[str] = field(default_factory=list)
     cities: list[str] = field(default_factory=list)
     domain: str | None = None
+    #: Employer names the search asked for. A name that is not a domain used to
+    #: constrain nothing, so cached people from any company were served.
+    companies: list[str] = field(default_factory=list)
     technologies: list[str] = field(default_factory=list)
     email_statuses: list[str] = field(default_factory=list)
     size_bands: list[str] = field(default_factory=list)
@@ -59,6 +62,19 @@ def _filtered(db: Session, query: CacheQuery):
         q = q.filter(GlobalPerson.job_function.in_(query.functions))
     if query.domain:
         q = q.filter(GlobalPerson.domain == query.domain)
+    if query.companies:
+        from backend.services.discovery.titles import company_core
+
+        clauses = []
+        for name in query.companies:
+            core = " ".join(company_core(name))
+            if core:
+                clauses.append(GlobalPerson.company_name.ilike(f"%{core}%"))
+        if clauses:
+            cond = clauses[0]
+            for extra in clauses[1:]:
+                cond = cond | extra
+            q = q.filter(cond)
     if query.email_statuses:
         q = q.filter(GlobalPerson.email_status.in_(query.email_statuses))
     if query.size_bands:
@@ -154,22 +170,27 @@ def query_from_search_filters(filters: dict) -> CacheQuery:
                 continue
             if part not in cities:
                 cities.append(part)
+    from backend.services.discovery.titles import normalize_title, title_aliases
+
     titles = []
     seen_titles: set[str] = set()
     for title in list(filters.get("job_titles") or []):
-        for variant in [str(title), *expand_roles(str(title))]:
+        typed = normalize_title(str(title))
+        for variant in [typed, *(a for a in title_aliases(typed) if len(a) >= 3), *expand_roles(typed)]:
             text = normalize_technology(variant)
             if text and text not in seen_titles:
                 seen_titles.add(text)
                 titles.append(text)
     industry = (filters.get("industry") or "").strip()
     domain = normalize_domain(filters.get("company") or "")
+    companies = [] if domain else _places(filters.get("company"))
     return CacheQuery(
         country_codes=codes,
         industries=[industry] if industry else [],
         titles=titles,
         cities=cities,
         domain=domain,
+        companies=companies,
         page=1,
         page_size=100,
     )

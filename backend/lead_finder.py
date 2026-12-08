@@ -13,6 +13,7 @@ from urllib.parse import urlparse, urlunparse
 from backend.services.CompanyModule.extract import extract_profile_geo
 from backend.services.CompanyModule.finder import is_usable_company
 from backend.services.ddg import ddg_session, ddg_text
+from backend.services.discovery.titles import matching_title, normalize_title
 
 
 INDUSTRIES = [
@@ -889,11 +890,26 @@ def _role_phrase_from_prompt(prompt: str) -> str:
     return " ".join(parts)
 
 
+def _role_phrases_from_prompt(prompt: str) -> list[str]:
+    """Roles named in free text. "Software Engineer, SQAs at UWorx" names two."""
+    text = re.sub(r"\s+", " ", prompt or "").strip()
+    head = re.split(r"\b(?:in|at|near|around|across|from)\b", text, maxsplit=1, flags=re.I)[0]
+    pieces = [part for part in re.split(r"[,;]+", head) if part.strip()]
+    out: list[str] = []
+    for piece in pieces or [text]:
+        phrase = _role_phrase_from_prompt(piece)
+        if phrase and phrase.lower() not in {item.lower() for item in out}:
+            out.append(phrase)
+    return out
+
+
 def _query_job_titles(job_titles: list[str], prompt: str) -> list[str]:
     if not any((item or "").strip() for item in job_titles or []):
-        derived = _role_phrase_from_prompt(prompt)
+        derived = _role_phrases_from_prompt(prompt)
         if derived:
-            job_titles = [derived]
+            job_titles = derived
+    # "SQAs" is how someone types the plural; no profile says it.
+    job_titles = [normalize_title(item) for item in job_titles or []]
     titles = _canonical_job_titles(job_titles, prompt)
     out: list[str] = []
     seen: set[str] = set()
@@ -961,10 +977,16 @@ def _required_terms(prompt: str, *, companies: list[str], industries: list[str])
 
 
 def _hit_matches_terms(title: str, body: str, terms: list[str]) -> bool:
+    """The hit names one of the required employers, allowing close variants.
+
+    "UWorx Group", "Uworx Ltd" and "U Worx" all count as UWorx; an unrelated
+    company does not. See ``titles.company_matches``.
+    """
     if not terms:
         return True
-    text = f"{title} {body}".lower()
-    return any(term.lower() in text for term in terms)
+    from backend.services.discovery.titles import mentions_company
+
+    return mentions_company(f"{title} {body}", terms)
 
 
 def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt: str = "") -> bool:
@@ -986,11 +1008,7 @@ def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt:
         # ("Karrierecoach", "coach de dirigeants"); a literal phrase match on
         # "Career Coach" rejected most of what the multilingual plan found.
         return title_matches_coach(focus, titles, prompt)
-    for job in titles:
-        phrase = re.escape(job.strip())
-        if phrase and re.search(rf"(?i)(?<![a-z0-9]){phrase}(?![a-z0-9])", focus):
-            return True
-    return False
+    return bool(matching_title(focus, titles))
 
 
 #: When the user asks for Pakistan (or a Pakistani city), these cues mean the
@@ -1233,9 +1251,17 @@ def location_verdict(
     if not (requested or "").strip():
         return "match"
     inside, outside = _scope_places(requested, prompt)
+    # A city search must not call "Lahore, Pakistan" a different country: the
+    # city's own country is where the profile is expected to say it is.
+    from backend.services.discovery.queries import home_countries
+
+    home = [place for place in home_countries(requested) if place not in inside]
+    if home:
+        outside = [place for place in outside if place not in home]
+    tail_inside = [*inside, *home]
     field = re.sub(r"\s+", " ", location_field or "").strip()
     if field and not _SCHOOL_LOCATION.search(field):
-        if _outside_tail(field, inside):
+        if _outside_tail(field, tail_inside):
             return "conflict"
         if person_location_matches(field, requested, prompt) or _mentions(field, inside):
             return "match"
@@ -1245,7 +1271,7 @@ def location_verdict(
     for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
         if len(token) >= 3:
             text = re.sub(rf"(?i)(?<![a-zà-ÿ]){re.escape(token)}(?![a-zà-ÿ])", " ", text)
-    tail = _outside_tail_at(text, inside)
+    tail = _outside_tail_at(text, tail_inside)
     if tail is not None:
         # The snippet says "Schenectady, New York, United States"; a stray "York"
         # or "Sofia University" elsewhere in it is not a European location. The
@@ -1488,7 +1514,7 @@ def _relevance_score(
     if "solar" in (company or "").lower():
         score += 0.1
     titles = _canonical_job_titles(job_titles, prompt)
-    if role and titles and any(job.lower() in role.lower() for job in titles):
+    if role and titles and matching_title(role, titles):
         score += 0.08
     return round(min(0.95, max(0.2, score)), 2)
 

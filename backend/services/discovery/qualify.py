@@ -35,6 +35,7 @@ from backend.lead_finder import (
 )
 from backend.models import CandidateStatus, SearchCandidate
 from backend.services.CompanyModule.finder import is_usable_company
+from backend.services.discovery.titles import matching_title, mentions_company
 from backend.services.discovery.queries import (
     _extend_unique,
     expand_company,
@@ -149,19 +150,14 @@ def _looks_like_place(field: str) -> bool:
 
 
 def _mentions_requested_company(companies: Sequence[str], *texts: str) -> bool:
-    """True when any named employer (or alias) appears in the candidate text."""
-    if not companies:
+    """True when any named employer (or alias) appears in the candidate text.
+
+    Close variants count ("UWorx Group", "Uworx Ltd"); other companies do not.
+    """
+    haystack = " ".join(t for t in texts if t)
+    if not haystack or not companies:
         return False
-    haystack = " ".join(t for t in texts if t).lower()
-    if not haystack:
-        return False
-    for named in companies:
-        token = (named or "").strip().lower()
-        if len(token) < 2:
-            continue
-        if re.search(rf"\b{re.escape(token)}\b", haystack):
-            return True
-    return False
+    return mentions_company(haystack, [c for c in companies if len((c or "").strip()) >= 2])
 
 
 def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str | None, dict]:
@@ -197,6 +193,11 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     )
     if not matched["job_title"]:
         return False, RejectionReason.TITLE_MISMATCH, matched
+    # Which of the user's titles this person answers. Each is checked on its own,
+    # so one title's wording never decides another's result.
+    matched["matched_title"] = matching_title(
+        f"{haystack_title}\n{(body or '')[:220]}", criteria.job_titles
+    )
 
     matched["usable_company"] = is_usable_company(company)
     if criteria.require_company and not matched["usable_company"]:
