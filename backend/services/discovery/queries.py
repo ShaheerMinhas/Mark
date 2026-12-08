@@ -24,6 +24,7 @@ from backend.lead_finder import (
     _US_SEARCH_REGIONS,
     _wants_usa,
 )
+from backend.services.discovery.titles import company_variants, title_aliases, title_family
 
 PROFILE_SITE = "site:linkedin.com/in"
 
@@ -640,6 +641,7 @@ _PROMPT_STOPWORDS = {
     "working", "work", "based", "looking", "want", "need", "all", "any", "top",
     "small", "medium", "large", "active", "online", "near", "around", "their",
     "our", "get", "give", "show", "more", "than", "into", "over", "about",
+    "employees", "employee", "staff", "workers", "members", "team",
 }
 
 
@@ -649,6 +651,9 @@ class QuerySpec:
     dimension: str
     page: int = 1
     priority: int = 0
+    #: The user-typed title this query is for. Lets a plan (and a test) check that
+    #: every title got its share. Not part of the query's identity.
+    title: str = ""
 
     @property
     def hash(self) -> str:
@@ -856,6 +861,25 @@ def place_tokens(term: str, prompt: str = "") -> list[str]:
     return unique
 
 
+def home_countries(requested: str) -> list[str]:
+    """Lower-case countries that contain a city named in ``requested``.
+
+    "Lahore" is in Pakistan, so a profile that says "Lahore, Pakistan" is in the
+    place that was asked for, not in a different country.
+    """
+    wanted = {part.strip().lower() for part in _as_list(requested)}
+    if not wanted:
+        return []
+    out: list[str] = []
+    for country, cities in COUNTRY_CITIES.items():
+        if country in wanted:
+            continue
+        if wanted & {city.lower() for city in cities}:
+            out.append(country)
+            out.extend(name.lower() for name in COUNTRY_LOCAL_NAMES.get(country, ()))
+    return out
+
+
 def known_places() -> list[str]:
     """Every country, local country name, sub-region and city this module knows."""
     out: list[str] = []
@@ -994,6 +1018,21 @@ def build_query_plan(
 
     primary_sector = sectors[0] if sectors else ""
     primary_location = locations[0] if locations else ""
+
+    # A named employer decides who qualifies (the gate rejects anyone whose profile
+    # does not mention it), so every query has to carry it. Spending the budget on
+    # "Technology Lahore" found hundreds of people the gate then threw away.
+    if companies and titles:
+        company_specs = _company_plan(
+            titles=titles,
+            typed_companies=_as_list(company),
+            company_aliases=companies,
+            locations=locations,
+            industries=_as_list(industry),
+            keywords=keywords,
+        )
+        if company_specs:
+            return _dedupe(company_specs, _query_budget(f, max_queries))
 
     # Widen the sector and geography lists before building the dimensions below.
     # Both dimensions slice from index 1 onward, so without this a search naming a
@@ -1145,6 +1184,128 @@ def build_query_plan(
     return _dedupe(specs, _query_budget(f, max_queries))
 
 
+def _interleave(groups: Sequence[Sequence[QuerySpec]]) -> list[QuerySpec]:
+    """Round-robin across titles so none is starved when the budget cuts the plan."""
+    out: list[QuerySpec] = []
+    longest = max((len(group) for group in groups), default=0)
+    for index in range(longest):
+        for group in groups:
+            if index < len(group):
+                out.append(group[index])
+    return out
+
+
+#: Seniority prefixes worth a query for a role the user typed bare.
+_COMPANY_PLAN_SENIORITY = ("Senior", "Associate", "Lead")
+
+
+def _title_query_forms(title: str) -> list[str]:
+    """Names to search for one typed title: as typed, then the other names for the
+    same job, then seniority forms. Typed form first."""
+    forms = title_aliases(title)
+    if title_family(title) == "swe" and forms:
+        base = forms[0]
+        if not re.match(r"(?i)^(senior|sr\.?|junior|jr\.?|associate|lead|principal|staff)\b", base):
+            forms = _extend_unique(forms, [f"{prefix} {base}" for prefix in _COMPANY_PLAN_SENIORITY])
+    elif not title_family(title):
+        forms = _extend_unique(forms, expand_roles(title))
+        forms = _extend_unique(forms, [f"{prefix} {title}" for prefix in ("Senior", "Lead")])
+    return forms
+
+
+def _company_plan(
+    *,
+    titles: Sequence[str],
+    typed_companies: Sequence[str],
+    company_aliases: Sequence[str],
+    locations: Sequence[str],
+    industries: Sequence[str],
+    keywords: Sequence[str],
+) -> list[QuerySpec]:
+    """Queries for a search that names an employer: the company is in every one.
+
+    Breadth comes from the title (its other names and seniority forms), the
+    company's spellings ("UWorx", "UWorx Group", "UWorx Ltd") and nearby places,
+    never from dropping the company. Within each tier the user's titles alternate
+    so each gets the same share of the budget.
+    """
+    typed = [c for c in typed_companies if (c or "").strip()]
+    forms: list[str] = []
+    for named in typed[:3]:
+        forms = _extend_unique(forms, company_variants(named))
+    forms = _extend_unique(forms, [c for c in company_aliases if c not in typed])
+    if not forms:
+        return []
+    place = locations[0] if locations else ""
+    places = [place] if place else []
+    places_all = [*places, ""] if place else [""]
+    titles = list(titles[:6])
+    variants = {title: _title_query_forms(title) for title in titles}
+
+    def spec(text_title: str, company: str, loc: str, dimension: str, priority: int, owner: str,
+             extra: str = "") -> QuerySpec:
+        return QuerySpec(
+            _compose(_quote(text_title), _quote(company), extra, _quote(loc)),
+            dimension,
+            priority=priority,
+            title=owner,
+        )
+
+    specs: list[QuerySpec] = []
+
+    # Tier 0: each typed title with the company, with and without the place.
+    specs.extend(
+        _interleave(
+            [[spec(t, forms[0], loc, "title", 0, t) for loc in places_all] for t in titles]
+        )
+    )
+
+    # Tier 1: the other names for each title, still with the company.
+    specs.extend(
+        _interleave(
+            [
+                [
+                    spec(alias, forms[0], loc, "title_synonym", 1, t)
+                    for alias in variants[t][1:]
+                    for loc in places_all
+                ]
+                for t in titles
+            ]
+        )
+    )
+
+    # Tier 2: the company's other spellings against the typed title and its first
+    # few aliases.
+    specs.extend(
+        _interleave(
+            [
+                [
+                    spec(alias, form, loc, "company", 2, t)
+                    for form in forms[1:4]
+                    for alias in variants[t][:3]
+                    for loc in places_all
+                ]
+                for t in titles
+            ]
+        )
+    )
+
+    # Tier 3: nearby places, the user's industry words, and prompt keywords, each
+    # still next to the company.
+    extras: list[list[QuerySpec]] = []
+    for t in titles:
+        group: list[QuerySpec] = []
+        for loc in [x for x in locations[1:5] if x]:
+            group.append(spec(t, forms[0], loc, "geography", 3, t))
+        for industry_term in [x for x in industries if x][:2]:
+            group.append(spec(t, forms[0], place, "industry_term", 3, t, extra=industry_term))
+        for keyword in list(keywords)[:3]:
+            group.append(spec(t, forms[0], place, "keyword", 3, t, extra=keyword))
+        extras.append(group)
+    specs.extend(_interleave(extras))
+    return specs
+
+
 def _query_budget(filters: dict[str, Any], max_queries: int) -> int:
     """Size the plan to the lead target without collapsing a real search.
 
@@ -1167,4 +1328,6 @@ def _query_budget(filters: dict[str, Any], max_queries: int) -> int:
 
 def second_page(spec: QuerySpec) -> QuerySpec:
     """A follow-up page for a query that filled its first page."""
-    return QuerySpec(spec.text, spec.dimension, page=spec.page + 1, priority=spec.priority + 5)
+    return QuerySpec(
+        spec.text, spec.dimension, page=spec.page + 1, priority=spec.priority + 5, title=spec.title
+    )
