@@ -11,6 +11,7 @@ const NAV = [
   ]},
   { group: "Workspace", items: [
     { id: "org", label: "Team & Roles" },
+    { id: "keys", label: "API keys" },
     { id: "platform", label: "Operations" },
   ]},
 ];
@@ -45,6 +46,12 @@ export default function Layout({ view, setView, children }) {
               ))}
             </div>
           ))}
+          <div className="app-nav-group">
+            <p className="app-nav-label">Developers</p>
+            <a className="app-nav-btn" href="/docs">
+              Docs
+            </a>
+          </div>
         </nav>
         <div className="app-user">
           <strong title={user.full_name}>{user.full_name}</strong>

@@ -122,6 +122,10 @@ def test_new_tables_are_created(legacy_engine):
 
     tables = set(inspect(legacy_engine).get_table_names())
     assert {"search_candidates", "search_query_runs", "job_queue"} <= tables
+    assert {"api_keys", "api_searches", "api_search_hits"} <= tables
+    with legacy_engine.connect() as conn:
+        versions = {row[0] for row in conn.execute(text("SELECT version FROM schema_migrations"))}
+    assert 8 in versions
 
 
 def test_new_indexes_are_added_to_existing_tables(legacy_engine):

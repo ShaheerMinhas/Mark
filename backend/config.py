@@ -113,3 +113,11 @@ ENRICHMENT_PARALLELISM = max(
 ENRICHMENT_MAX_CONCURRENCY = ENRICHMENT_PARALLELISM
 CRAWLER_MAX_CONCURRENCY = max(1, min(16, int(os.getenv("CRAWLER_MAX_CONCURRENCY", "5"))))
 BATCH_SIZE = max(25, min(1000, int(os.getenv("BATCH_SIZE", "250"))))
+
+# Public leads API. A warm cache answers immediately. Live discovery is capped
+# by this budget and never waits on email lookup.
+API_DEFAULT_LIMIT = 30
+API_MAX_LIMIT = 40
+API_SEARCH_BUDGET_SECONDS = max(0.5, min(12.0, float(os.getenv("MARK_API_SEARCH_BUDGET_SECONDS", "6"))))
+API_RATE_LIMIT = max(1, int(os.getenv("MARK_API_RATE_LIMIT", "60")))
+API_RATE_WINDOW_SECONDS = max(1, int(os.getenv("MARK_API_RATE_WINDOW_SECONDS", "60")))

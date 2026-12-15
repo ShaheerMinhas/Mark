@@ -51,7 +51,7 @@ def register(job_type: str) -> Callable[[JobHandler], JobHandler]:
 
 def _load_handlers() -> None:
     """Import modules that register handlers, avoiding circular imports at module load."""
-    from backend.services import search_jobs  # noqa: F401
+    from backend.services import api_email_jobs, search_jobs  # noqa: F401
 
 
 def handled_job_types() -> list[str]:

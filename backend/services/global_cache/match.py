@@ -28,9 +28,15 @@ class CacheQuery:
     technologies: list[str] = field(default_factory=list)
     email_statuses: list[str] = field(default_factory=list)
     size_bands: list[str] = field(default_factory=list)
+    #: Case-insensitive industry fragments. Empty for the interactive search.
+    industry_like: list[str] = field(default_factory=list)
+    #: Match when any term appears in the title, company, industry, or function.
+    keywords: list[str] = field(default_factory=list)
     updated_after: datetime | None = None
     page: int = 1
     page_size: int = 25
+    #: When set, skip page math and start at this row. Used by the public API.
+    offset: int | None = None
     customer_key: str | None = None
     max_recipients: int | None = None
     serve_name_only: bool = True
@@ -56,6 +62,28 @@ def _filtered(db: Session, query: CacheQuery):
         q = q.filter(cond)
     if query.industries:
         q = q.filter(GlobalPerson.industry.in_(query.industries))
+    if query.industry_like:
+        clauses = [GlobalPerson.industry.ilike(f"%{term}%") for term in query.industry_like if term]
+        if clauses:
+            cond = clauses[0]
+            for extra in clauses[1:]:
+                cond = cond | extra
+            q = q.filter(cond)
+    if query.keywords:
+        clauses = []
+        for term in query.keywords:
+            if not term:
+                continue
+            like = f"%{term}%"
+            clauses.append(GlobalPerson.title.ilike(like))
+            clauses.append(GlobalPerson.company_name.ilike(like))
+            clauses.append(GlobalPerson.industry.ilike(like))
+            clauses.append(GlobalPerson.job_function.ilike(like))
+        if clauses:
+            cond = clauses[0]
+            for extra in clauses[1:]:
+                cond = cond | extra
+            q = q.filter(cond)
     if query.seniorities:
         q = q.filter(GlobalPerson.seniority.in_(query.seniorities))
     if query.functions:
@@ -119,6 +147,9 @@ def _filtered(db: Session, query: CacheQuery):
 def match_people(db: Session, query: CacheQuery) -> tuple[int, list[GlobalPerson]]:
     page = max(1, int(query.page or 1))
     size = max(1, min(100, int(query.page_size or 25)))
+    start = (page - 1) * size
+    if query.offset is not None:
+        start = max(0, int(query.offset))
     filtered = _filtered(db, query)
     total = filtered.order_by(None).count()
     contact_rank = case(
@@ -131,7 +162,7 @@ def match_people(db: Session, query: CacheQuery) -> tuple[int, list[GlobalPerson
     rows = (
         filtered.options(joinedload(GlobalPerson.company))
         .order_by(contact_rank.asc(), GlobalPerson.quality_score.desc(), GlobalPerson.updated_at.desc(), GlobalPerson.id.desc())
-        .offset((page - 1) * size)
+        .offset(start)
         .limit(size)
         .all()
     )
