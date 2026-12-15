@@ -83,6 +83,7 @@ export default function LandingPage({ onSignIn, onGetStarted }) {
 
           <nav className={`landing-links ${menuOpen ? "is-open" : ""}`} aria-label="Main">
             <a href="#features" onClick={closeMenu}>Features</a>
+            <a href="/docs" onClick={closeMenu}>Docs</a>
             <a href="#how-it-works" onClick={closeMenu}>How it works</a>
             <a href="#pricing" onClick={closeMenu}>Plans</a>
             <div className="landing-links-mobile-cta">

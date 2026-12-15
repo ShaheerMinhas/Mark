@@ -9,7 +9,14 @@ import OrganizationView from "./components/OrganizationView.jsx";
 import PeopleView from "./components/PeopleView.jsx";
 import CrmView from "./components/CrmView.jsx";
 import PlatformView from "./components/PlatformView.jsx";
+import ApiKeysView from "./components/ApiKeysView.jsx";
+import DocsSite from "./components/DocsSite.jsx";
 import AdminApp from "./components/AdminApp.jsx";
+
+function isDocsPath() {
+  const path = window.location.pathname;
+  return path === "/docs" || path.startsWith("/docs/");
+}
 
 function guestFromLocation() {
   if (window.location.hash === "#register") return "auth-register";
@@ -18,8 +25,9 @@ function guestFromLocation() {
 }
 
 export default function App() {
+  const docs = isDocsPath();
   const { user, loading } = useAuth();
-  const [view, setView] = useState("dashboard");
+  const [view, setView] = useState(() => (window.location.hash === "#api-keys" ? "keys" : "dashboard"));
   const [searchPrefill, setSearchPrefill] = useState(null);
   const [guestScreen, setGuestScreen] = useState(guestFromLocation);
   const [searchMounted, setSearchMounted] = useState(false);
@@ -38,6 +46,7 @@ export default function App() {
     function onHash() {
       const next = guestFromLocation();
       if (next !== "landing") setGuestScreen(next);
+      if (window.location.hash === "#api-keys") setView("keys");
     }
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -48,6 +57,8 @@ export default function App() {
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
     setGuestScreen(screen);
   }
+
+  if (docs) return <DocsSite />;
 
   if (window.location.pathname === "/admin" || window.location.pathname.startsWith("/admin/")) {
     return <AdminApp />;
@@ -112,6 +123,7 @@ export default function App() {
       {view === "people" && <PeopleView />}
       {view === "crm" && <CrmView />}
       {view === "org" && <OrganizationView />}
+      {view === "keys" && <ApiKeysView />}
       {view === "platform" && <PlatformView />}
     </Layout>
   );

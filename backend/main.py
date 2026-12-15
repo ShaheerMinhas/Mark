@@ -7,13 +7,16 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import CORS_ORIGINS, INLINE_WORKER, LOG_LEVEL
 from backend.database import engine, init_db
+from backend.mcp_server import router as mcp_router
 from backend.observability import configure_logging
 from backend.routers import (
+    api_keys,
     auth,
     cache,
     crm,
@@ -22,6 +25,7 @@ from backend.routers import (
     organizations,
     people,
     platform,
+    public_v1,
     search_jobs,
     searches,
 )
@@ -50,9 +54,22 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Mark",
-    description="Lead discovery via public web search — no LinkedIn login required",
-    version="2.2.0",
+    description=(
+        "Lead discovery via public web search — no LinkedIn login required. "
+        "The versioned leads API is under /api/v1. Interactive docs for humans: "
+        "https://markdiscovery.netlify.app/docs"
+    ),
+    version="2.3.0",
     lifespan=lifespan,
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+    servers=[
+        {
+            "url": "https://web-production-8148bf.up.railway.app",
+            "description": "Production",
+        }
+    ],
 )
 
 _origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()] or ["*"]
@@ -74,6 +91,46 @@ app.include_router(platform.router)
 app.include_router(cache.router)
 app.include_router(discovery_control.router)
 app.include_router(discovery_spend.router)
+app.include_router(public_v1.router)
+app.include_router(api_keys.router)
+app.include_router(mcp_router)
+
+
+def _openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+        servers=app.servers,
+    )
+    components = schema.setdefault("components", {})
+    schemes = components.setdefault("securitySchemes", {})
+    schemes["BearerApiKey"] = {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Mark API key (mk_live_...). Account session tokens are not accepted on /api/v1.",
+    }
+    schemes["ApiKeyHeader"] = {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "Mark API key. Use this or Authorization: Bearer.",
+    }
+    for path, methods in schema.get("paths", {}).items():
+        if not path.startswith("/api/v1/leads"):
+            continue
+        for operation in methods.values():
+            if isinstance(operation, dict):
+                # Either scheme is enough. OpenAPI treats a list of scheme objects as OR.
+                operation["security"] = [{"BearerApiKey": []}, {"ApiKeyHeader": []}]
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _openapi
 
 
 @app.get("/api/health")
@@ -103,7 +160,7 @@ def health():
     return {
         "status": "ok" if database == "ok" else "degraded",
         "product": "Mark",
-        "version": "2.2.0",
+        "version": "2.3.0",
         "linkedin_login_required": False,
         "database": database,
         "discovery_worker": worker.get("status"),
@@ -120,3 +177,17 @@ if FRONTEND_DIST.exists():
     @app.get("/")
     def index():
         return FileResponse(FRONTEND_DIST / "index.html")
+
+
+_DOCS_SITE = "https://markdiscovery.netlify.app/docs"
+
+
+@app.get("/docs", include_in_schema=False)
+@app.get("/docs/{path:path}", include_in_schema=False)
+def developer_docs(path: str = ""):
+    """Human documentation. The built frontend serves it; otherwise send people to the public site."""
+    index = FRONTEND_DIST / "index.html"
+    if index.is_file():
+        return FileResponse(index)
+    target = _DOCS_SITE if not path else f"{_DOCS_SITE}/{path}"
+    return RedirectResponse(target, status_code=307)

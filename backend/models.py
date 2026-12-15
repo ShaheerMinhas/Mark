@@ -121,6 +121,8 @@ class JobType(str, enum.Enum):
     SEARCH_DISCOVERY = "search_discovery"
     SEARCH_ENRICHMENT = "search_enrichment"
     DISCOVERY_PIPELINE = "discovery_pipeline"
+    #: Email lookup for a public API search. Never runs inside the HTTP request.
+    API_EMAIL_ENRICHMENT = "api_email_enrichment"
 
 
 class QueuedJobStatus(str, enum.Enum):
@@ -1245,4 +1247,81 @@ class Notification(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ApiKey(Base):
+    """A Mark-issued key for the public leads API and the MCP server.
+
+    The plaintext key is shown once at creation. Only a SHA-256 hash is stored.
+    """
+
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        Index("ix_api_keys_user", "user_id"),
+        Index("uq_api_keys_hash", "key_hash", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    prefix: Mapped[str] = mapped_column(String(24))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    #: Sliding window for the basic per-key rate limit. One row, updated in place.
+    rate_window_start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    rate_window_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ApiSearch(Base):
+    """One public-API result set. Polling this row re-reads cached emails."""
+
+    __tablename__ = "api_searches"
+    __table_args__ = (
+        Index("ix_api_searches_public", "public_id", unique=True),
+        Index("ix_api_searches_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(48))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    api_key_id: Mapped[int | None] = mapped_column(ForeignKey("api_keys.id"), nullable=True)
+    criteria: Mapped[dict] = mapped_column(JSON, default=dict)
+    limit: Mapped[int] = mapped_column(Integer, default=30)
+    offset: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(32), default="ready")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    cache_hits: Mapped[int] = mapped_column(Integer, default=0)
+    discovered_count: Mapped[int] = mapped_column(Integer, default=0)
+    emails_pending: Mapped[int] = mapped_column(Integer, default=0)
+    total_cached: Mapped[int] = mapped_column(Integer, default=0)
+    complete: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    hits: Mapped[list["ApiSearchHit"]] = relationship(
+        back_populates="search",
+        cascade="all, delete-orphan",
+        order_by="ApiSearchHit.position",
+    )
+
+
+class ApiSearchHit(Base):
+    """A person included in one API search, in display order."""
+
+    __tablename__ = "api_search_hits"
+    __table_args__ = (
+        UniqueConstraint("search_id", "person_id", name="uq_api_search_hit"),
+        Index("ix_api_search_hits_search_pos", "search_id", "position"),
+        Index("ix_api_search_hits_person", "person_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    search_id: Mapped[int] = mapped_column(ForeignKey("api_searches.id"))
+    person_id: Mapped[int] = mapped_column(ForeignKey("global_people.id"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(16), default="cache")
+
+    search: Mapped[ApiSearch] = relationship(back_populates="hits")
+    person: Mapped["GlobalPerson"] = relationship()
 

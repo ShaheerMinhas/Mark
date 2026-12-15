@@ -90,7 +90,7 @@ Netlify reads `netlify.toml` automatically:
 |-----|-------|
 | `VITE_API_URL` | Your Railway Mark service URL, e.g. `https://mark-xxxx.up.railway.app` |
 
-This enables the `/api` proxy so the Netlify site talks to Railway without CORS issues.
+This enables the `/api` proxy (and `/mcp`, for the leads MCP server) so the Netlify site talks to Railway without CORS issues.
 
 No trailing slash.
 
@@ -205,6 +205,27 @@ python -m backend.platform_admin revoke operator@example.com
 ```
 
 The person must already have an account. Neither command sets a password, prints a password, or creates the first user as an operator. Operator sign-in is `https://your-host/admin`, separate from the customer sign-in. A customer session does not open the operator console, including when the same person is an operator. Revoke removes the role and invalidates operator tokens. Customer sessions are unchanged. There is no public registration on `/admin`.
+
+## Public leads API, MCP, and docs
+
+These ship on the existing services. No new Railway service and no new required environment variables. On boot the API runs the schema migration that creates `api_keys`, `api_searches`, and `api_search_hits`.
+
+| Surface | Where |
+|---------|--------|
+| Leads API | `https://YOUR-RAILWAY-URL/api/v1` (also `https://YOUR-NETLIFY-URL/api/v1` via the proxy) |
+| OpenAPI | `https://YOUR-RAILWAY-URL/api/docs` and `/api/openapi.json` |
+| MCP | `POST https://YOUR-RAILWAY-URL/mcp` (Netlify proxies `/mcp` as well) |
+| Guides | `https://YOUR-NETLIFY-URL/docs` |
+
+Optional variables on the Railway web service:
+
+| Variable | Default | What it does |
+|----------|---------|----------------|
+| `MARK_API_SEARCH_BUDGET_SECONDS` | `6` | Hard cap on live public search when the cache cannot fill the page. Clamped to 0.5–12 |
+| `MARK_API_RATE_LIMIT` | `60` | Requests per key per window |
+| `MARK_API_RATE_WINDOW_SECONDS` | `60` | Rate-limit window |
+
+Email lookup for API results uses the worker that already runs inside the web process (`MARK_INLINE_WORKER` defaults on). A separate `python -m backend.worker` process picks up the same `api_email_enrichment` jobs. Keys are created in the app under **API keys**. The leads API does not use third-party API keys.
 
 ## Architecture
 

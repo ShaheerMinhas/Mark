@@ -160,6 +160,17 @@ def _step_public_backfill(bind) -> None:
         session.close()
 
 
+def _step_public_api(bind) -> None:
+    """API keys and stored public searches. Does not copy leads or issue keys."""
+    from backend import models  # noqa: F401
+
+    names = ("api_keys", "api_searches", "api_search_hits")
+    Base.metadata.create_all(
+        bind=bind,
+        tables=[Base.metadata.tables[name] for name in names if name in Base.metadata.tables],
+    )
+
+
 def _step_distribution(bind) -> None:
     """Allocation tables. Existing workspace leads are not deleted or copied into new people."""
     from backend.services.discovery_engine.distribution import backfill_from_existing_leads, ensure_policy
@@ -180,6 +191,7 @@ STEPS: tuple[tuple[int, str, object], ...] = (
     (5, "lead_distribution", _step_distribution),
     (6, "linkedin_search_backends", _step_search_backends),
     (7, "interactive_public_backfill", _step_public_backfill),
+    (8, "public_leads_api", _step_public_api),
 )
 
 
