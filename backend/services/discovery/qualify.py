@@ -35,7 +35,7 @@ from backend.lead_finder import (
 )
 from backend.models import CandidateStatus, SearchCandidate
 from backend.services.CompanyModule.finder import is_usable_company
-from backend.services.discovery.titles import matching_title, mentions_company
+from backend.services.discovery.titles import employer_search_names, matching_title, mentions_company
 from backend.services.discovery.queries import (
     _extend_unique,
     expand_company,
@@ -106,6 +106,7 @@ class Criteria:
         self.company = str(f.get("company") or "")
         self.companies = _as_list(self.company)
         for named in list(self.companies):
+            self.companies = _extend_unique(self.companies, employer_search_names(named))
             self.companies = _extend_unique(self.companies, expand_company(named))
         self.industries = _as_list(self.industry)
         self.job_titles = _query_job_titles(_as_list(f.get("job_titles")), self.prompt)
@@ -168,6 +169,25 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     body = candidate.raw_snippet or ""
     role = candidate.title or ""
     company = candidate.company or ""
+    serp_title = (getattr(candidate, "serp_title", None) or "").strip()
+    if serp_title:
+        from backend.lead_finder import _looks_like_skill, _parse_linkedin_title
+
+        _parsed_name, parsed_role, parsed_company = _parse_linkedin_title(serp_title, body)
+        if parsed_company and (
+            not company
+            or _looks_like_skill(company)
+            or (
+                criteria.companies
+                and not _mentions_requested_company(criteria.companies, company)
+                and _mentions_requested_company(criteria.companies, parsed_company, serp_title)
+            )
+        ):
+            company = parsed_company
+            candidate.company = parsed_company
+        if not role and parsed_role:
+            role = parsed_role
+            candidate.title = parsed_role
     location, source = fill_unstated_location(
         location=candidate.location or "",
         company=company,
@@ -176,9 +196,9 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     if location:
         candidate.location = location
         candidate.location_source = source or candidate.location_source or LOCATION_STATED
-    # The parsed fields are derived from the SERP title, so recombining them
-    # reconstructs the text the title-side matchers originally saw.
-    haystack_title = f"{person} {role} {company}".strip()
+    # Keep the original SERP title. Parsed fields drop the employer when it
+    # contains a country tag ("UWorx UK") or when a skill is mistaken for one.
+    haystack_title = " ".join(part for part in (serp_title, person, role, company) if part).strip()
     evidence = f"{haystack_title} {candidate.location or ''} {body}"
 
     matched: dict[str, Any] = {}

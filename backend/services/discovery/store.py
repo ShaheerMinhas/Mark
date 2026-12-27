@@ -36,6 +36,7 @@ def _row(search_job_id: int, candidate: ExtractedCandidate, query_text: str) -> 
         source_url=candidate.source_url or None,
         query_text=query_text,
         raw_snippet=candidate.raw_snippet or None,
+        serp_title=(getattr(candidate, "serp_title", None) or "")[:2000] or None,
         status=CandidateStatus.DISCOVERED.value,
         discovered_at=datetime.utcnow(),
     )

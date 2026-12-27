@@ -242,13 +242,61 @@ def _tokens(text: str) -> list[str]:
     return [_LEGAL_CANON.get(t, t) for t in raw]
 
 
+#: Public suffixes whose second label is not the employer ("uworx.co.uk").
+_SECOND_LEVEL_SUFFIX = frozenset(
+    {"co", "com", "org", "net", "ac", "gov", "edu", "ltd", "plc", "me", "or", "ne"}
+)
+_DOMAIN_FILTER = re.compile(
+    r"^(?:https?://)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$",
+    re.I,
+)
+
+
+def domain_employer_label(value: str) -> str:
+    """``uworx.co.uk`` / ``https://www.northwind.example`` -> ``uworx`` / ``northwind``."""
+    raw = re.sub(r"\s+", "", (value or "").strip().lower())
+    if not raw or not _DOMAIN_FILTER.match(raw):
+        return ""
+    host = re.sub(r"^https?://", "", raw)
+    host = host.split("/")[0].split("@")[-1].split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    parts = [p for p in host.split(".") if p]
+    if len(parts) >= 3 and parts[-2] in _SECOND_LEVEL_SUFFIX and len(parts[-1]) == 2:
+        label = parts[-3]
+    elif len(parts) >= 2:
+        label = parts[-2]
+    else:
+        label = parts[0] if parts else ""
+    label = re.sub(r"[^a-z0-9]", "", label)
+    return label if len(label) >= 2 else ""
+
+
+def employer_search_names(name: str) -> list[str]:
+    """The typed employer, plus the name implied by a domain filter."""
+    typed = re.sub(r"\s+", " ", (name or "").strip())
+    if not typed:
+        return []
+    out = [typed]
+    label = domain_employer_label(typed)
+    if label and label not in {typed.lower(), typed.lower().replace(" ", "")}:
+        pretty = label.upper() if len(label) <= 3 else label[:1].upper() + label[1:]
+        if pretty.lower() not in {item.lower() for item in out}:
+            out.append(pretty)
+    return out
+
+
 def company_core(name: str) -> list[str]:
     """Tokens that identify an employer, without its legal ending or "Group".
 
     ``"UWorx Group"`` and ``"Uworx Ltd"`` both reduce to ``["uworx"]``. When what
     is left names nothing by itself (``"Systems Limited"``), the legal ending
-    stays, so ``"Netsol Systems"`` is not mistaken for it.
+    stays, so ``"Netsol Systems"`` is not mistaken for it. A domain filter such as
+    ``uworx.co.uk`` reduces to the employer label, not ``["uworx", "uk"]``.
     """
+    label = domain_employer_label(name)
+    if label:
+        return [label]
     tokens = _tokens(name)
     core = [t for t in tokens if t not in _LEGAL_WORDS and t not in _LEGAL_CANON.values() and t != "group"]
     if core and not all(t in _GENERIC_WORDS for t in core):
@@ -262,10 +310,18 @@ def company_variants(name: str) -> list[str]:
     typed = re.sub(r"\s+", " ", (name or "").strip())
     if not typed:
         return []
+    label = domain_employer_label(typed)
+    if label:
+        pretty = label.upper() if len(label) <= 3 else label[:1].upper() + label[1:]
+        out: list[str] = []
+        for item in (pretty, typed, f"{pretty} Group", f"{pretty} Ltd"):
+            if item and item.lower() not in {x.lower() for x in out}:
+                out.append(item)
+        return out
     raw_tokens = typed.split(" ")
     kept = [t for t in raw_tokens if t.lower().strip(".,") not in _LEGAL_WORDS and t.lower() != "group"]
     bare = " ".join(kept) if kept else typed
-    out: list[str] = []
+    out = []
     for item in (typed, bare, f"{bare} Group", f"{bare} Ltd"):
         if item and item.lower() not in {x.lower() for x in out}:
             out.append(item)

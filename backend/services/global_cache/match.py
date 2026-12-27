@@ -88,21 +88,28 @@ def _filtered(db: Session, query: CacheQuery):
         q = q.filter(GlobalPerson.seniority.in_(query.seniorities))
     if query.functions:
         q = q.filter(GlobalPerson.job_function.in_(query.functions))
-    if query.domain:
-        q = q.filter(GlobalPerson.domain == query.domain)
+    company_clauses = []
     if query.companies:
         from backend.services.discovery.titles import company_core
 
-        clauses = []
         for name in query.companies:
             core = " ".join(company_core(name))
             if core:
-                clauses.append(GlobalPerson.company_name.ilike(f"%{core}%"))
-        if clauses:
-            cond = clauses[0]
-            for extra in clauses[1:]:
-                cond = cond | extra
-            q = q.filter(cond)
+                company_clauses.append(GlobalPerson.company_name.ilike(f"%{core}%"))
+    if query.domain and company_clauses:
+        # A company filter of "uworx.co.uk" should keep cached people stored as
+        # UWorx even when the domain column is empty.
+        domain_or_name = GlobalPerson.domain == query.domain
+        for clause in company_clauses:
+            domain_or_name = domain_or_name | clause
+        q = q.filter(domain_or_name)
+    elif query.domain:
+        q = q.filter(GlobalPerson.domain == query.domain)
+    elif company_clauses:
+        cond = company_clauses[0]
+        for extra in company_clauses[1:]:
+            cond = cond | extra
+        q = q.filter(cond)
     if query.email_statuses:
         q = q.filter(GlobalPerson.email_status.in_(query.email_statuses))
     if query.size_bands:
@@ -215,6 +222,12 @@ def query_from_search_filters(filters: dict) -> CacheQuery:
     industry = (filters.get("industry") or "").strip()
     domain = normalize_domain(filters.get("company") or "")
     companies = [] if domain else _places(filters.get("company"))
+    if domain:
+        from backend.services.discovery.titles import domain_employer_label
+
+        label = domain_employer_label(filters.get("company") or "")
+        if label:
+            companies = [label]
     return CacheQuery(
         country_codes=codes,
         industries=[industry] if industry else [],

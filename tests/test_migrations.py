@@ -122,6 +122,8 @@ def test_new_tables_are_created(legacy_engine):
 
     tables = set(inspect(legacy_engine).get_table_names())
     assert {"search_candidates", "search_query_runs", "job_queue"} <= tables
+    candidate_columns = {c["name"] for c in inspect(legacy_engine).get_columns("search_candidates")}
+    assert "serp_title" in candidate_columns
     assert {"api_keys", "api_searches", "api_search_hits"} <= tables
     with legacy_engine.connect() as conn:
         versions = {row[0] for row in conn.execute(text("SELECT version FROM schema_migrations"))}
@@ -159,6 +161,32 @@ def test_existing_rows_survive_the_upgrade(legacy_engine):
     assert lead.name == "Anna Lind"
     assert lead.email == "anna@example.com"
     assert lead.enrichment_status == "pending"
+
+
+def test_serp_title_is_added_to_an_existing_candidates_table(tmp_path: Path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'candidates.db'}")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE search_candidates ("
+                "id INTEGER PRIMARY KEY, search_job_id INTEGER, identity_key VARCHAR(64), "
+                "status VARCHAR(32), relevance_score FLOAT, discovered_at DATETIME)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO search_candidates (id, search_job_id, identity_key, status, relevance_score) "
+                "VALUES (1, 1, 'li:old', 'discovered', 0.4)"
+            )
+        )
+    upgrade_database(engine)
+    columns = {c["name"] for c in inspect(engine).get_columns("search_candidates")}
+    assert "serp_title" in columns
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT identity_key, serp_title FROM search_candidates WHERE id = 1")).one()
+    assert row.identity_key == "li:old"
+    assert row.serp_title is None
+    engine.dispose()
 
 
 def test_upgrade_is_idempotent(legacy_engine):

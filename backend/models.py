@@ -360,6 +360,9 @@ class SearchCandidate(Base):
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     query_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Original SERP title. Qualification matches against this when parsing
+    #: dropped the employer ("UWorx UK") or picked a skill ("React").
+    serp_title: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     status: Mapped[str] = mapped_column(String(32), default=CandidateStatus.DISCOVERED.value)
     relevance_score: Mapped[float] = mapped_column(Float, default=0.0)

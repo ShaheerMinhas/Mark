@@ -139,6 +139,7 @@ _ADDED_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "search_candidates": (
         ("location_source", "VARCHAR(32)"),
+        ("serp_title", "TEXT"),
     ),
     "domain_email_patterns": (
         ("source", "VARCHAR(32)"),
