@@ -163,6 +163,12 @@ _ROLE_WORDS = {
     "instructor",
     "researcher",
     "fellow",
+    "sqa",
+    "sqae",
+    "sdet",
+    "qa",
+    "jse",
+    "swe",
 }
 
 # High-confidence job titles used before "at <Company>"
@@ -292,27 +298,81 @@ _BARE_PLACES = frozenset(
 )
 
 
+_PLACE_SUFFIXES = frozenset({"uk", "usa", "us", "uae", "u.k.", "u.s.", "u.s.a.", "remote"})
+#: Headline tokens that are skills, not employers. LinkedIn titles often read
+#: "Software Engineer | React | Node.js | UWorx".
+_HEADLINE_SKILLS = frozenset(
+    {
+        "react", "reactjs", "react.js", "node", "nodejs", "node.js", "python",
+        "java", "javascript", "typescript", "aws", "azure", "gcp", "docker",
+        "kubernetes", "k8s", "sql", "html", "css", "angular", "vue", "vuejs",
+        "django", "flask", "spring", "graphql", "mongodb", "postgres",
+        "postgresql", "redis", "git", "linux", "php", "ruby", "golang", "go",
+        "rust", "kotlin", "swift", "flutter", "android", "ios", "dotnet",
+        ".net", "c#", "c++", "scala", "hadoop", "spark", "tableau", "powerbi",
+        "figma", "jira", "selenium", "cypress", "nextjs", "next.js", "nestjs",
+        "express", "laravel", "rails", "unity", "unreal", "tensorflow",
+        "pytorch", "pandas", "numpy", "matlab", "sas", "spss", "excel",
+    }
+)
+_PAKISTAN_CITIES = frozenset(
+    {
+        "lahore", "karachi", "islamabad", "faisalabad", "rawalpindi", "multan",
+        "peshawar", "gujranwala", "sialkot", "quetta", "hyderabad",
+    }
+)
+
+
+def _looks_like_skill(text: str) -> bool:
+    token = re.sub(r"\s+", "", (text or "").strip().lower())
+    if not token:
+        return False
+    if token in _HEADLINE_SKILLS:
+        return True
+    return token.replace(".", "") in {s.replace(".", "") for s in _HEADLINE_SKILLS}
+
+
 def _looks_like_location(text: str) -> bool:
     t = (text or "").strip()
     if not t:
         return False
     if re.search(r"\b(Inc\.?|LLC|Ltd\.?|Corp\.?|Corporation|Company)\b", t, re.I):
         return False
-    if t.lower().strip(" ,.") in _BARE_PLACES:
-        return True
-    if re.search(
-        r"\b(Area|Region|Metropolitan|Metro|Greater|County|Province|District|"
-        r"United States|USA|U\.S\.|UK|Remote|Worldwide|Global)\b",
-        t,
-        re.I,
-    ):
+    lowered = t.lower().strip(" ,.")
+    if lowered in _BARE_PLACES or lowered in _PLACE_SUFFIXES or lowered in _PAKISTAN_CITIES:
         return True
     # "Austin, TX" / "London, United Kingdom"
     if "," in t and len(t) < 60:
         return True
     if t.upper() in _US_STATE_ABBR:
         return True
+    # A place phrase is a location. A company that merely mentions a country
+    # ("UWorx UK", "Arbisoft Global Software") is not.
+    if re.match(r"(?i)^(greater|metro(?:politan)?)\b", t) and len(t.split()) <= 4:
+        return True
+    if re.search(r"(?i)\b(Area|Region|County|Province|District|Metropolitan)\b", t) and len(t.split()) <= 4:
+        # "Bay Area" is a place; "Area 51 Software" is not a location just
+        # because it contains the word Area — require the place word at the end
+        # or a short Greater/Metro phrase already handled above.
+        if re.search(r"(?i)(?:Area|Region|County|Province|District|Metropolitan)$", t):
+            return True
+    if re.fullmatch(r"(?i)(?:United States|USA|U\.S\.A?\.?|United Kingdom|Remote|Worldwide|Global)", t):
+        return True
+    parts = [p for p in re.split(r"\s+", t) if p]
+    if len(parts) >= 2 and parts[-1].lower().strip(".,") in _PLACE_SUFFIXES:
+        head = " ".join(parts[:-1])
+        if _looks_like_location(head):
+            return True
     return False
+
+
+def _place_dominated(text: str) -> bool:
+    """True when every word is a place, so the string is not an employer."""
+    tokens = re.findall(r"[a-z0-9]+", (text or "").lower())
+    if not tokens:
+        return False
+    places = _BARE_PLACES | _PLACE_SUFFIXES | _PAKISTAN_CITIES | {s.lower() for s in _US_STATE_ABBR}
+    return all(token in places or token in {"of", "the", "and"} for token in tokens)
 
 
 _ROLE_COMPANY_SPLIT = re.compile(
@@ -495,13 +555,17 @@ def _clean_company(raw: str, *, name: str = "") -> str:
         company = company.split(" · ", 1)[0].strip()
     company = re.split(r"\s+[–—]\s+", company)[0].strip()
     company = re.split(r"\s+\|\s+", company)[0].strip()
-    company = re.sub(
+    # Drop a trailing place tag ("Systems Limited Pakistan") but keep a country
+    # that is part of the name ("National Bank of Pakistan").
+    place_trimmed = re.sub(
         r"(?:,\s*)?(?:Houston|Austin|Dallas|Texas|California|Florida|USA|"
         r"United States|Pakistan|India)\s*$",
         "",
         company,
         flags=re.I,
     ).strip(" ,")
+    if place_trimmed and place_trimmed.split()[-1].lower() not in _AT_STOPWORDS:
+        company = place_trimmed
     company = re.sub(r"(?i)^(?:at|@)\s+", "", company).strip()
     if "..." in company:
         company = company.split("...")[0].strip()
@@ -516,9 +580,13 @@ def _clean_company(raw: str, *, name: str = "") -> str:
     # yielding strings like "LinkedInKarolin Henningsso".
     if "linkedin" in company.lower():
         return ""
-    if _looks_like_location(company):
+    if _looks_like_location(company) or _looks_like_skill(company) or _place_dominated(company):
         return ""
-    if len(company) < 3 or len(company) > 80:
+    from backend.services.discovery.merge import looks_like_certification
+
+    if looks_like_certification(company):
+        return ""
+    if len(company) < 2 or len(company) > 80:
         return ""
     lower = company.lower()
     if lower in _GENERIC_COMPANIES:
@@ -530,7 +598,9 @@ def _clean_company(raw: str, *, name: str = "") -> str:
     # but "University of Management and Technology" is a real employer.
     _edu_head = words[0] in {"university", "college", "school", "institute"} and len(words) >= 2
     if words[0] in _AT_STOPWORDS and not _edu_head:
-        return ""
+        # "The Resource Group" is an employer; "and Commercial" is a fragment.
+        if not (words[0] == "the" and len(words) >= 3):
+            return ""
     # A trailing preposition means the match stopped mid-phrase ("EMEA hos").
     if len(words) > 1 and words[-1] in _AT_STOPWORDS:
         return ""
@@ -543,16 +613,30 @@ def _clean_company(raw: str, *, name: str = "") -> str:
     words = re.findall(r"[a-z0-9]+", lower)
     if words and all(w in _ROLE_WORDS for w in words):
         return ""
+    if re.fullmatch(r"(?i)(?:sqae|sdet|sqa|qa|jse|swe)", company.strip()):
+        return ""
+    if re.fullmatch(
+        r"(?i)(?:manual|automation|automated)?\s*(?:testing|test automation|quality assurance)",
+        company.strip(),
+    ):
+        return ""
+    # A truncated headline ("| Software ...") is not an employer.
+    if re.fullmatch(r"(?i)(?:sr\.?|senior|junior)?\s*(?:software|quality|assurance|engineer|developer)", company.strip()):
+        return ""
     if re.search(r"\b(who|which|where|that|with|from|about|looking|based)\b", lower):
         return ""
     # _FOREIGN_ONLY includes "lahore"/"pakistan" for US-only marketing searches;
-    # do not wipe real universities that legitimately mention those places.
+    # do not wipe real employers that legitimately mention those places
+    # ("UWorx UK", "National Bank of Pakistan").
     _edu = re.search(
         r"(?i)\b(university|college|institute|school|nust|lums|umt|ucp|uet|fast|nuces)\b",
         company,
     )
-    if _FOREIGN_ONLY.search(company) and not _edu:
+    if _FOREIGN_ONLY.search(company) and not _edu and _place_dominated(company):
         return ""
+    stripped = re.sub(r"(?i)\s+(?:uk|usa|uae|u\.k\.|u\.s\.a?\.?)$", "", company).strip()
+    if stripped and stripped != company and is_usable_company(stripped) and not _place_dominated(stripped):
+        company = stripped
     if not is_usable_company(company):
         return ""
     return company
@@ -601,11 +685,17 @@ def _company_from_snippet(body: str, *, name: str = "") -> str:
         r"^([A-Z][^·|\n]{2,50}(?:,?\s+(?:LLC|Inc\.?|Ltd\.?|Corp\.?)))\b",
         r"([A-Z][\w&.''\-]*(?:\s+(?:&|and|[A-Z][\w&.''\-]*)){0,4})\s*[·|]\s*(?:Full-?time|Part-?time|Contract)\b",
     ]
+    last_at = ""
+    for match in re.finditer(r"(?i)\b(?:at|@)\s*([A-Z][^·|\n.]{1,70})", body):
+        cleaned = _clean_company(_trim_company_tail(match.group(1)), name=name)
+        if cleaned and not _looks_like_role(cleaned):
+            last_at = cleaned
+    if last_at:
+        return last_at
     for pat in patterns:
-        match = re.search(pat, body)
-        if match:
+        for match in re.finditer(pat, body):
             cleaned = _clean_company(_trim_company_tail(match.group(1)), name=name)
-            if cleaned:
+            if cleaned and not _looks_like_role(cleaned):
                 return cleaned
     return ""
 
@@ -613,6 +703,27 @@ def _company_from_snippet(body: str, *, name: str = "") -> str:
 def _role_from_snippet(body: str) -> str:
     if not body:
         return ""
+    # Prefer a full role phrase. ``_JOB_TITLE_RE`` can match the bare word
+    # "Engineer" inside "Software Quality Assurance Engineer".
+    sdet = re.search(
+        r"(?i)\b(?:sdet|software\s+development\s+engineer\s+in\s+test|"
+        r"software\s+developer\s+in\s+test)\b",
+        body,
+    )
+    if sdet:
+        return "SDET" if sdet.group(0).lower() == "sdet" else _clean_role(sdet.group(0))
+    phrase = re.search(
+        r"(?i)\b((?:senior|junior|lead|principal|staff)\s+)?"
+        r"((?:software|java|python|backend|front[\s-]?end|full[\s-]?stack)\s+)?"
+        r"(?:development\s+)?"
+        r"(?:quality assurance(?:\s*\(sqa\))?|quality analyst|sqae|sqa|qa)?\s*"
+        r"(?:engineer(?:\s+in\s+test)?|developer|analyst|sdet)\b",
+        body,
+    )
+    if phrase:
+        role = _clean_role(phrase.group(0))
+        if role and role.lower() not in {"engineer", "developer"}:
+            return role
     patterns = [
         rf"(?i)Experience[:\s]+({_JOB_TITLE_RE})",
         rf"(?i)(?:I(?:'m| am) an?|working as (?:an? )?|role of )\s*({_JOB_TITLE_RE})",
@@ -622,7 +733,7 @@ def _role_from_snippet(body: str) -> str:
         match = re.search(pat, body)
         if match:
             role = _clean_role(match.group(1))
-            if role:
+            if role and role.lower() not in {"engineer", "developer"}:
                 return role
     return ""
 
@@ -657,6 +768,11 @@ def _parse_linkedin_title(title: str, body: str = "") -> tuple[str, str, str]:
         company = _clean_company(dash_parts[1], name=name) if not _looks_like_location(dash_parts[1]) else ""
         rest = ""
     segs = [part.strip() for part in re.split(r"\s*[|·]\s*", rest) if part.strip()] if rest else []
+    from backend.services.discovery.merge import looks_like_certification
+
+    segs = [part for part in segs if not looks_like_certification(part)]
+    if segs:
+        rest = " | ".join(segs)
     if len(segs) >= 2:
         head, tail = segs[0], segs[1]
         left, right = _split_role_at_company(head)
@@ -664,7 +780,17 @@ def _parse_linkedin_title(title: str, body: str = "") -> tuple[str, str, str]:
             role, company = left, right
         elif _looks_like_role(head):
             role = head
-            company = _clean_company(tail, name=name) if not _looks_like_location(tail) else ""
+            # Headlines put skills between the role and the employer:
+            # "Software Engineer | React | Node.js | UWorx". The first tail is
+            # often a skill, and a city can sit in front of the company.
+            company = ""
+            for tail in reversed(segs[1:]):
+                if _looks_like_location(tail) or _looks_like_skill(tail) or _place_dominated(tail):
+                    continue
+                maybe = _clean_company(tail, name=name)
+                if maybe:
+                    company = maybe
+                    break
         else:
             rest = head
             segs = []
@@ -947,21 +1073,55 @@ _EMPLOYER_LOCATION = re.compile(
 )
 
 
-def _named_employer_term(text: str) -> str:
-    """Keep 'VP at Xavor' as a required employer; drop 'at solar companies in the US'."""
-    cleaned = re.sub(r"\s+", " ", text or "").strip()
+def _strip_employer_location(text: str) -> str:
+    """``UWorx in Lahore`` / ``UWorx, Lahore`` -> ``UWorx``."""
+    cleaned = re.sub(r"\s+", " ", text or "").strip(" ,.")
     if not cleaned:
         return ""
-    if _EMPLOYER_LOCATION.search(cleaned) or _GENERIC_EMPLOYER.search(cleaned):
+    if "," in cleaned:
+        left, right = cleaned.split(",", 1)
+        if _looks_like_location(right.strip()) or _place_dominated(right):
+            cleaned = left.strip()
+    match = re.search(r"(?i)\s+in\s+(.+)$", cleaned)
+    if match:
+        place = match.group(1).strip(" ,.")
+        if (
+            _looks_like_location(place)
+            or _place_dominated(place)
+            or place.lower() in _PAKISTAN_CITIES
+            or place.lower() in _BARE_PLACES
+        ):
+            cleaned = cleaned[: match.start()].strip(" ,.")
+    return cleaned
+
+
+def _named_employer_term(text: str) -> str:
+    """Keep 'VP at Xavor' as a required employer; drop 'at solar companies in the US'."""
+    cleaned = _strip_employer_location(text)
+    if not cleaned:
+        return ""
+    if _GENERIC_EMPLOYER.search(cleaned):
+        return ""
+    # A leftover country with no employer ("companies in Pakistan" already
+    # dropped) is not a name. A real employer that still mentions a country is.
+    if _EMPLOYER_LOCATION.search(cleaned) and _place_dominated(cleaned):
         return ""
     if not is_usable_company(cleaned):
+        from backend.services.discovery.titles import domain_employer_label
+
+        label = domain_employer_label(cleaned)
+        if label:
+            return label
         return ""
-    return " ".join(cleaned.split()[:3])
+    return " ".join(cleaned.split()[:6])
 
 
 def _required_terms(prompt: str, *, companies: list[str], industries: list[str]) -> list[str]:
+    from backend.services.discovery.titles import employer_search_names
+
     terms: list[str] = []
-    terms.extend(companies)
+    for company in companies:
+        terms.extend(employer_search_names(company) or [company])
     _role, prompt_company = _split_role_at_company(prompt)
     named = _named_employer_term(prompt_company)
     if named:
@@ -1000,7 +1160,9 @@ def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt:
             or _has_marketing_cue(_experience_line(body))
             or _has_marketing_cue((body or "")[:280])
         )
-    focus = f"{head}\n{_experience_line(body)}\n{(body or '')[:220]}"
+    # A merged snippet can put the role after the first result's text. Read the
+    # whole snippet for this person, not only the opening characters.
+    focus = f"{title}\n{head}\n{_experience_line(body)}\n{body or ''}"
     from backend.services.discovery.coach_terms import is_coach_search, title_matches_coach
 
     if is_coach_search(titles, prompt):
@@ -1144,6 +1306,7 @@ _OUTSIDE_EXTRA = (
     "los angeles", "san francisco", "chicago", "boston", "seattle", "atlanta", "toronto",
     "vancouver", "sydney", "melbourne", "mumbai", "bangalore", "lagos", "nairobi", "johannesburg",
     "cape town", "sao paulo", "são paulo", "bogota", "manila", "russia", "ukraine", "belarus",
+    "dubai", "دبي", "finland", "oulu",
 )
 
 
@@ -1267,7 +1430,14 @@ def location_verdict(
             return "match"
         if _mentions(field, outside):
             return "conflict"
-    text = evidence or ""
+        # "Pakistan" for a Lahore search is the city's own country, not a
+        # different place. Leave it unknown rather than rejecting the person.
+        home_country = _mentions(field, home)
+        if home_country and re.fullmatch(rf"(?i){re.escape(home_country)}", field.strip(" ,.")):
+            return "match"
+    from backend.services.discovery.serp_fields import without_event_places
+
+    text = without_event_places(evidence or "")
     for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
         if len(token) >= 3:
             text = re.sub(rf"(?i)(?<![a-zà-ÿ]){re.escape(token)}(?![a-zà-ÿ])", " ", text)
@@ -1283,6 +1453,11 @@ def location_verdict(
     found_inside = _mentions(text, inside)
     if found_inside and not (field and _mentions(field, outside)):
         return "match"
+    # A snippet that names another country or city, and not the requested place,
+    # is a conflict. "Oulu, Finland" must not pass a Lahore search just because
+    # the location field was left blank.
+    if not found_inside and _mentions(text, outside):
+        return "conflict"
     return "unknown"
 
 

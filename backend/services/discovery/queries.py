@@ -24,7 +24,12 @@ from backend.lead_finder import (
     _US_SEARCH_REGIONS,
     _wants_usa,
 )
-from backend.services.discovery.titles import company_variants, title_aliases, title_family
+from backend.services.discovery.titles import (
+    company_variants,
+    employer_search_names,
+    title_aliases,
+    title_family,
+)
 
 PROFILE_SITE = "site:linkedin.com/in"
 
@@ -1014,6 +1019,8 @@ def build_query_plan(
     sectors = [s for s in _sector_terms(prompt, industry, company) if s]
     locations = [loc for loc in _location_query_terms(location, prompt) if loc]
     companies = _as_list(company)
+    for named in list(companies):
+        companies = _extend_unique(companies, employer_search_names(named))
     keywords = prompt_keywords(prompt, exclude=[*titles, *sectors, *locations, *companies])
 
     primary_sector = sectors[0] if sectors else ""
@@ -1230,10 +1237,13 @@ def _company_plan(
     so each gets the same share of the budget.
     """
     typed = [c for c in typed_companies if (c or "").strip()]
-    forms: list[str] = []
+    expanded_typed: list[str] = []
     for named in typed[:3]:
+        expanded_typed = _extend_unique(expanded_typed, employer_search_names(named) or [named])
+    forms: list[str] = []
+    for named in expanded_typed[:3]:
         forms = _extend_unique(forms, company_variants(named))
-    forms = _extend_unique(forms, [c for c in company_aliases if c not in typed])
+    forms = _extend_unique(forms, [c for c in company_aliases if c not in expanded_typed])
     if not forms:
         return []
     place = locations[0] if locations else ""

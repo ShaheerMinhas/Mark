@@ -24,6 +24,7 @@ from backend.lead_finder import (
     person_location_matches,
     _hit_matches_terms,
     _hit_matches_titles,
+    _role_from_snippet,
     _has_marketing_cue,
     _matches_sector,
     _relevance_score,
@@ -35,7 +36,7 @@ from backend.lead_finder import (
 )
 from backend.models import CandidateStatus, SearchCandidate
 from backend.services.CompanyModule.finder import is_usable_company
-from backend.services.discovery.titles import matching_title, mentions_company
+from backend.services.discovery.titles import employer_search_names, matching_title, mentions_company, title_matches
 from backend.services.discovery.queries import (
     _extend_unique,
     expand_company,
@@ -106,6 +107,7 @@ class Criteria:
         self.company = str(f.get("company") or "")
         self.companies = _as_list(self.company)
         for named in list(self.companies):
+            self.companies = _extend_unique(self.companies, employer_search_names(named))
             self.companies = _extend_unique(self.companies, expand_company(named))
         self.industries = _as_list(self.industry)
         self.job_titles = _query_job_titles(_as_list(f.get("job_titles")), self.prompt)
@@ -149,6 +151,63 @@ def _looks_like_place(field: str) -> bool:
     return _looks_like_location(field)
 
 
+def _looks_like_role_safe(value: str) -> bool:
+    from backend.lead_finder import _looks_like_role
+
+    return _looks_like_role(value)
+
+
+def _looks_like_bad_employer(value: str) -> bool:
+    from backend.lead_finder import _looks_like_skill
+    from backend.services.discovery.merge import looks_like_certification
+
+    text = (value or "").strip()
+    if not text or looks_like_certification(text) or _looks_like_skill(text):
+        return True
+    return not is_usable_company(text)
+
+
+_PRIOR_ROLE = re.compile(
+    r"(?i)\b(looking for (?:a |an )?new|open to work|seeking (?:a |an )?new|"
+    r"prior role|previous(?:ly)?(?: worked)?|former(?:ly)?|ex-)\b"
+)
+
+
+_FOLLOWER_ONLY = re.compile(r"(?i)(?:•|\|)\s*[\d,.]+\s*[KkMm]?\s*followers")
+
+
+def _follower_mention_only(text: str, companies: Sequence[str]) -> bool:
+    """A company page follow is not employment."""
+    blob = text or ""
+    if not _mentions_requested_company(companies, blob):
+        return False
+    for company in companies:
+        token = re.escape((company or "").strip())
+        if token and re.search(rf"(?i)\b(?:at|@|experience:)\s*{token}\b", blob):
+            return False
+    return bool(_FOLLOWER_ONLY.search(blob)) and not re.search(
+        r"(?i)\b(?:software|qa|sqa|quality|engineer|developer).{0,40}\b(?:at|@)\b",
+        blob,
+    )
+
+
+def _employed_at_requested(title: str, body: str, companies: Sequence[str]) -> bool:
+    blob = f"{title} {body}"
+    if _follower_mention_only(blob, companies):
+        return False
+    return _hit_matches_terms(title, body, list(companies))
+
+
+def _prior_employer_only(text: str, companies: Sequence[str]) -> bool:
+    """True when the requested company is described as a past job, not the current one."""
+    blob = text or ""
+    if not _PRIOR_ROLE.search(blob):
+        return False
+    if not _mentions_requested_company(companies, blob):
+        return False
+    return not re.search(r"(?i)\b(current(?:ly)?|present|now at)\b", blob)
+
+
 def _mentions_requested_company(companies: Sequence[str], *texts: str) -> bool:
     """True when any named employer (or alias) appears in the candidate text.
 
@@ -168,23 +227,96 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     body = candidate.raw_snippet or ""
     role = candidate.title or ""
     company = candidate.company or ""
-    location, source = fill_unstated_location(
-        location=candidate.location or "",
-        company=company,
-        requested=criteria.location,
-    )
-    if location:
-        candidate.location = location
-        candidate.location_source = source or candidate.location_source or LOCATION_STATED
-    # The parsed fields are derived from the SERP title, so recombining them
-    # reconstructs the text the title-side matchers originally saw.
-    haystack_title = f"{person} {role} {company}".strip()
+    from backend.lead_finder import _sanitize_serp_title
+    from backend.services.discovery.merge import LOCATION_CONFLICT, looks_like_certification, trim_other_people
+
+    raw_titles = [
+        trim_other_people(_sanitize_serp_title(part), person)
+        for part in re.split(r"\s+·\s+", getattr(candidate, "serp_title", None) or "")
+        if part.strip()
+    ]
+    serp_title = " · ".join(part for part in raw_titles if part)
+    body = trim_other_people(body, person) or body
+    if looks_like_certification(company) or _looks_like_bad_employer(company):
+        company = ""
+        candidate.company = None
+    if role and company and role.strip().lower() == company.strip().lower():
+        role = ""
+        candidate.title = None
+    if not company:
+        from backend.lead_finder import _company_from_snippet
+
+        recovered_company = _company_from_snippet(body, name=person) or _company_from_snippet(serp_title, name=person)
+        if recovered_company and not _looks_like_bad_employer(recovered_company):
+            company = recovered_company
+            candidate.company = recovered_company
+    if serp_title:
+        from backend.lead_finder import _looks_like_skill, _parse_linkedin_title
+
+        _parsed_name, parsed_role, parsed_company = _parse_linkedin_title(serp_title, body)
+        if parsed_company and not looks_like_certification(parsed_company) and (
+            not company or _looks_like_skill(company)
+        ):
+            company = parsed_company
+            candidate.company = parsed_company
+        if not role and parsed_role:
+            role = parsed_role
+            candidate.title = parsed_role
+    if role and company and role.strip().lower() == company.strip().lower():
+        role = ""
+        candidate.title = None
+    if getattr(candidate, "location_source", None) != LOCATION_CONFLICT:
+        location, source = fill_unstated_location(
+            location=candidate.location or "",
+            company=company,
+            requested=criteria.location,
+        )
+        if location:
+            candidate.location = location
+            candidate.location_source = source or candidate.location_source or LOCATION_STATED
+    # Keep the original SERP title. Parsed fields drop the employer when it
+    # contains a country tag ("UWorx UK") or when a skill is mistaken for one.
+    haystack_title = " ".join(part for part in (serp_title, person, role, company) if part).strip()
     evidence = f"{haystack_title} {candidate.location or ''} {body}"
 
     matched: dict[str, Any] = {}
 
     # --- Hard gates ---------------------------------------------------------
-    matched["required_terms"] = _hit_matches_terms(haystack_title, body, criteria.required_terms)
+    # A parsed current employer decides the company gate. A past "Experience:
+    # UWorx" line must not qualify someone whose headline names another firm.
+    if criteria.companies and " · " in company:
+        sides = [part.strip() for part in company.split(" · ") if part.strip()]
+        matching = [side for side in sides if _mentions_requested_company(criteria.companies, side)]
+        others = [side for side in sides if side not in matching]
+        # A later misparsed employer must not erase a hit that already named
+        # the requested company. Two real current employers stay a conflict.
+        if matching and (
+            not others
+            or all(
+                looks_like_certification(side)
+                or _looks_like_bad_employer(side)
+                or _looks_like_role_safe(side)
+                or re.search(r"(?i)\b(testing|automation|manual|certified|software|quality)\b", side)
+                for side in others
+            )
+        ):
+            company = matching[0]
+            candidate.company = company
+            matched["required_terms"] = True
+        else:
+            matched["required_terms"] = False
+    elif criteria.companies and company and is_usable_company(company) and not looks_like_certification(company):
+        matched["required_terms"] = _mentions_requested_company(criteria.companies, company)
+    elif criteria.companies:
+        matched["required_terms"] = _employed_at_requested(haystack_title, body, criteria.companies)
+    else:
+        matched["required_terms"] = _hit_matches_terms(haystack_title, body, criteria.required_terms)
+    if criteria.companies and _prior_employer_only(f"{serp_title} {body}", criteria.companies):
+        matched["required_terms"] = False
+    if criteria.companies and _follower_mention_only(f"{serp_title} {body}", criteria.companies) and not (
+        company and _mentions_requested_company(criteria.companies, company)
+    ):
+        matched["required_terms"] = False
     if not matched["required_terms"]:
         return False, RejectionReason.MISSING_TERMS, matched
 
@@ -193,6 +325,38 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     )
     if not matched["job_title"]:
         return False, RejectionReason.TITLE_MISMATCH, matched
+    headline_role = ""
+    if serp_title:
+        from backend.lead_finder import _parse_linkedin_title
+
+        _n, headline_role, _c = _parse_linkedin_title(serp_title.split(" · ")[0], "")
+    own_phrase = headline_role or _role_from_snippet(body or "")
+    generic = (role or "").strip().lower() in {
+        "",
+        "software engineer",
+        "software developer",
+        "sqa",
+        "qa",
+        "engineer",
+        "junior software engineer",
+    }
+    if own_phrase and (generic or own_phrase.lower() in (serp_title or "").lower()):
+        if (
+            not criteria.job_titles
+            or any(title_matches(own_phrase, title) for title in criteria.job_titles)
+            or any(title_matches(f"{serp_title} {body}", title) for title in criteria.job_titles)
+        ):
+            if not role or own_phrase.lower() != role.lower():
+                # Keep a headline title. A search alias such as "Software Engineer"
+                # must not replace "SDET" or "Senior Software Engineer".
+                if not role or generic or own_phrase.lower() in (serp_title or "").lower():
+                    role = own_phrase
+                    candidate.title = own_phrase[:255]
+    if not role:
+        recovered = matching_title(f"{serp_title}\n{body or ''}", criteria.job_titles)
+        if recovered:
+            role = recovered
+            candidate.title = recovered
     # Which of the user's titles this person answers. Each is checked on its own,
     # so one title's wording never decides another's result.
     matched["matched_title"] = matching_title(
@@ -225,6 +389,9 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     field = (candidate.location or "").strip()
     place_requested = bool((criteria.location or "").strip()) or criteria.wants_us
     location_unstated = False
+    if getattr(candidate, "location_source", None) == LOCATION_CONFLICT and place_requested:
+        matched["location_verdict"] = "conflict"
+        return False, RejectionReason.LOCATION_MISMATCH, matched
     if criteria.location.strip() and not criteria.wants_us:
         # Region and country searches: the field decides when it names a place;
         # otherwise the headline/snippet may, and only a clearly different place

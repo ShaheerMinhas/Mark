@@ -28,7 +28,7 @@ _ENGLISH_LABEL = {
 LOCATION_LABELS = (
     "Location", "Locatie", "Standort", "Localisation", "Localización", "Localizzazione",
     "Località", "Lieu", "Ort", "Ubicación", "Ubicazione", "Based in", "Based",
-    "Plaats", "Sitz",
+    "Plaats", "Sitz", "Sijainti", "الموقع",
 )
 COMPANY_LABELS = (
     "Works For", "Works at", "Ervaring", "Experience", "Erfahrung", "Expérience",
@@ -127,12 +127,38 @@ def extract_labeled_fields(text: str) -> dict[str, str]:
     return out
 
 
+_EVENT_PLACE = re.compile(
+    r"(?i)\b(?:exhibit(?:ing|ion|s)?|conference|summit|expo|webinar|"
+    r"retail technology show|excel london)\b"
+)
+
+
+def without_event_places(text: str) -> str:
+    """Drop sentences that name a venue, not the person's own city."""
+    parts = re.split(r"(?<=[.!?])\s+", text or "")
+    kept = [part for part in parts if part and not _EVENT_PLACE.search(part)]
+    return " ".join(kept)
+
+
 def location_from_text(text: str) -> str:
     """Stated location from a snippet or a fact list, with the country name in English."""
+    text = without_event_places(text)
     fields = extract_labeled_fields(text)
     if fields.get("location"):
         return normalize_location(fields["location"])
-    return normalize_location(extract_profile_geo(text or ""))
+    geo = normalize_location(extract_profile_geo(text or ""))
+    if geo:
+        return geo
+    match = re.search(
+        r"\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+){0,2})"
+        r"(?:,\s*[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+){0,2})?,\s*"
+        r"(Finland|Sweden|Norway|Denmark|Germany|France|Pakistan|India|Canada|"
+        r"United Kingdom|United States|Netherlands)\b",
+        text or "",
+    )
+    if match:
+        return normalize_location(f"{match.group(1)}, {match.group(2)}")
+    return ""
 
 
 def infer_country_from_company(company: str) -> str:

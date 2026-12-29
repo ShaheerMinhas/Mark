@@ -107,6 +107,7 @@ COLUMN_DOCS: dict[tuple[str, str], str] = {
     ("lead_records", "personal_location"): "Person location.",
     ("lead_records", "location_source"): "stated, inferred_company, or inferred_search. Inferred never overrides a stated place.",
     ("search_candidates", "location_source"): "stated, inferred_company, or inferred_search.",
+    ("search_candidates", "serp_title"): "Original search-result title, kept for qualification.",
     ("lead_records", "ai_description"): "Short AI / template summary.",
     ("lead_records", "work_field"): "Industry / field.",
     ("lead_records", "work_designation"): "Job title.",
