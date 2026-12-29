@@ -72,13 +72,17 @@ def normalize_title(raw: str) -> str:
 
 # Role families: the same job under the names profiles actually use.
 _QA_WORD_SRC = (
-    r"(?<![a-z0-9])(?:s?qa|sdet|quality assurance|quality engineer|test engineer|"
-    r"software tester|tester|test analyst)(?![a-z0-9])"
+    r"(?<![a-z0-9])(?:s?qa|sqae|sdet|quality assurance|quality engineer|quality analyst|"
+    r"test engineer|software tester|tester|test analyst)(?![a-z0-9])"
 )
 _SWE_WORD_SRC = (
     r"(?<![a-z0-9])(?:software[\s\-_/.]+(?:development[\s\-_/.]+)?(?:engineer|eng|developer|dev|programmer)s?"
     r"|(?:java|python|backend|front[\s-]?end|full[\s-]?stack|mobile)[\s\-_/.]+(?:software[\s\-_/.]+)?(?:engineer|developer)s?"
     r"|swe|sde\s*(?:i{1,3}|[123])?)(?![a-z0-9])"
+)
+_SDET_PHRASE = re.compile(
+    r"(?i)\b(?:sdet|software\s+development\s+engineer\s+in\s+test|"
+    r"software\s+developer\s+in\s+test)\b"
 )
 _QA_WORD = re.compile(_QA_WORD_SRC, re.I)
 _SWE_WORD = re.compile(_SWE_WORD_SRC, re.I)
@@ -97,8 +101,9 @@ _SWE_ALIASES = ("Software Engineer", "Software Developer")
 
 _QA_MATCH_SRC = (
     r"(?<![a-z0-9])(?:s?qa(?:\s+(?:engineer|analyst|lead|manager|specialist|automation))?"
-    r"|qa\s*/\s*[a-z]+|sdet|software\s+quality\s+assurance|quality\s+assurance|"
-    r"quality\s+engineer|(?:software\s+)?test\s+(?:engineer|analyst|automation)|"
+    r"|qa\s*/\s*[a-z]+|sqae|sdet|software\s+development\s+engineer\s+in\s+test|"
+    r"software\s+developer\s+in\s+test|software\s+quality\s+assurance|quality\s+assurance|"
+    r"quality\s+engineer|quality\s+analyst|(?:software\s+)?test\s+(?:engineer|analyst|automation)|"
     r"(?:software\s+)?tester|test\s+lead)(?![a-z0-9])"
 )
 _QA_MATCH = re.compile(_QA_MATCH_SRC, re.I)

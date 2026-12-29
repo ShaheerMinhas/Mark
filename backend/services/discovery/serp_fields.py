@@ -127,8 +127,22 @@ def extract_labeled_fields(text: str) -> dict[str, str]:
     return out
 
 
+_EVENT_PLACE = re.compile(
+    r"(?i)\b(?:exhibit(?:ing|ion|s)?|conference|summit|expo|webinar|"
+    r"retail technology show|excel london)\b"
+)
+
+
+def without_event_places(text: str) -> str:
+    """Drop sentences that name a venue, not the person's own city."""
+    parts = re.split(r"(?<=[.!?])\s+", text or "")
+    kept = [part for part in parts if part and not _EVENT_PLACE.search(part)]
+    return " ".join(kept)
+
+
 def location_from_text(text: str) -> str:
     """Stated location from a snippet or a fact list, with the country name in English."""
+    text = without_event_places(text)
     fields = extract_labeled_fields(text)
     if fields.get("location"):
         return normalize_location(fields["location"])

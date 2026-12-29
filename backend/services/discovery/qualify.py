@@ -24,6 +24,7 @@ from backend.lead_finder import (
     person_location_matches,
     _hit_matches_terms,
     _hit_matches_titles,
+    _role_from_snippet,
     _has_marketing_cue,
     _matches_sector,
     _relevance_score,
@@ -35,7 +36,7 @@ from backend.lead_finder import (
 )
 from backend.models import CandidateStatus, SearchCandidate
 from backend.services.CompanyModule.finder import is_usable_company
-from backend.services.discovery.titles import employer_search_names, matching_title, mentions_company
+from backend.services.discovery.titles import employer_search_names, matching_title, mentions_company, title_matches
 from backend.services.discovery.queries import (
     _extend_unique,
     expand_company,
@@ -294,7 +295,8 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
             or all(
                 looks_like_certification(side)
                 or _looks_like_bad_employer(side)
-                or re.search(r"(?i)\b(testing|automation|manual|certified)\b", side)
+                or _looks_like_role_safe(side)
+                or re.search(r"(?i)\b(testing|automation|manual|certified|software|quality)\b", side)
                 for side in others
             )
         ):
@@ -323,6 +325,33 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     )
     if not matched["job_title"]:
         return False, RejectionReason.TITLE_MISMATCH, matched
+    headline_role = ""
+    if serp_title:
+        from backend.lead_finder import _parse_linkedin_title
+
+        _n, headline_role, _c = _parse_linkedin_title(serp_title.split(" · ")[0], "")
+    own_phrase = headline_role or _role_from_snippet(body or "")
+    generic = (role or "").strip().lower() in {
+        "",
+        "software engineer",
+        "software developer",
+        "sqa",
+        "qa",
+        "engineer",
+        "junior software engineer",
+    }
+    if own_phrase and (generic or own_phrase.lower() in (serp_title or "").lower()):
+        if (
+            not criteria.job_titles
+            or any(title_matches(own_phrase, title) for title in criteria.job_titles)
+            or any(title_matches(f"{serp_title} {body}", title) for title in criteria.job_titles)
+        ):
+            if not role or own_phrase.lower() != role.lower():
+                # Keep a headline title. A search alias such as "Software Engineer"
+                # must not replace "SDET" or "Senior Software Engineer".
+                if not role or generic or own_phrase.lower() in (serp_title or "").lower():
+                    role = own_phrase
+                    candidate.title = own_phrase[:255]
     if not role:
         recovered = matching_title(f"{serp_title}\n{body or ''}", criteria.job_titles)
         if recovered:

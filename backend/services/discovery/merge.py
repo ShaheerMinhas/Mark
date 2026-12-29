@@ -26,10 +26,24 @@ _CERTIFICATION = re.compile(
     r"^(?:istqb\s*)?(?:®\s*)?certified$|"
     r"\bcertified\s*$)"
 )
-_OTHER_PERSON = re.compile(
-    r"(?:(?<=\.\s)|(?<=\n)|(?<=·\s)|(?<=LinkedIn\s))"
-    r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’\-]+\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’.\-]+)"
-    r"\s+-\s+"
+_NAME = (
+    r"[A-ZÀ-ÖØ-Þ][\w'’.\-]*(?:\s+[A-ZÀ-ÖØ-Þ][\w'’.\-]*){0,4}"
+)
+_PROFILE_START = re.compile(rf"(?<![A-Za-zÀ-ÿ])({_NAME})\s+[-–—]\s+")
+_VIEW_PROFILE = re.compile(
+    rf"View\s+({_NAME})(?:'s|’s)\s+profile",
+    re.I,
+)
+_PROFILE_END = re.compile(
+    r"(?i)(?:\d[\d,.]*\+?\s+connections(?:\s+on\s+LinkedIn)?\.?|"
+    r"\d[\d,.]*\+?\s+followers)"
+)
+_NEW_SNIPPET = re.compile(
+    r"(?:\.\.\.|…)\s+(?="
+    r"(?:I(?:'m| am| specialize)|Previously|My |As an? |Experienced |Senior |Junior |"
+    r"Lead |Software |Quality |SQA |QA |SDET |Detail-oriented |"
+    r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’\-]+\s+[A-ZÀ-ÖØ-Þ])"
+    r")"
 )
 _ROLEISH = re.compile(
     r"(?i)\b(engineer|developer|manager|director|analyst|consultant|officer|"
@@ -58,22 +72,83 @@ def names_compatible(existing: str, incoming: str) -> bool:
     return bool(left_parts and right_parts and left_parts[0] == right_parts[0] and left_parts[-1] == right_parts[-1])
 
 
-def trim_other_people(text: str, person: str) -> str:
-    """Drop a glued second profile from a title or snippet."""
+def _unglue_profiles(text: str) -> str:
+    """Put a boundary where a search engine ran two profile titles together."""
     blob = re.sub(r"\s+", " ", text or "").strip()
+    blob = re.sub(r"(?i)LinkedIn(?=[A-ZÀ-ÖØ-Þ])", "LinkedIn | ", blob)
+    blob = re.sub(r"(?:\.\.\.|…)(?=[A-ZÀ-ÖØ-Þ])", "... | ", blob)
+    return blob
+
+
+def _own_name(person: str, candidate: str) -> bool:
+    if not person or not candidate:
+        return False
+    if names_compatible(person, candidate):
+        return True
+    left = normalize_name(person).split()
+    right = normalize_name(candidate).split()
+    return bool(left and right and left[0] == right[0] and (len(right) == 1 or left[-1] == right[-1]))
+
+
+def _profile_starts(blob: str) -> list[re.Match[str]]:
+    starts = []
+    for match in _PROFILE_START.finditer(blob):
+        raw = match.group(1)
+        if _ROLEISH.search(raw):
+            continue
+        if len(normalize_name(raw).split()) < 2 and not raw.endswith("."):
+            continue
+        starts.append(match)
+    return starts
+
+
+def trim_other_people(text: str, person: str) -> str:
+    """Keep only this person's title or snippet.
+
+    Search engines glue several LinkedIn results into one title and one snippet.
+    A later profile's "Previously", job title, or city must not be scored as
+    this candidate's evidence.
+    """
+    blob = _unglue_profiles(text)
     if not blob:
         return ""
-    linkedin_cut = re.split(r"\|?\s*LinkedIn(?=\s|[A-ZÀ-ÖØ-Þ]|$)", blob, maxsplit=1, flags=re.I)
-    if len(linkedin_cut) == 2 and linkedin_cut[1].strip():
-        blob = linkedin_cut[0].strip(" ·|-–,")
-    own = normalize_name(person)
-    for match in _OTHER_PERSON.finditer(blob):
-        other_raw = match.group(1)
-        other = normalize_name(other_raw)
-        if _ROLEISH.search(other_raw):
-            continue
-        if other and own and other != own and not names_compatible(person, other_raw):
-            return blob[: match.start()].strip(" ·|-–,")
+    starts = _profile_starts(blob)
+    own_at = next((match for match in starts if _own_name(person, match.group(1))), None)
+    if own_at is not None:
+        later = next(
+            (
+                match
+                for match in starts
+                if match.start() > own_at.start() and not _own_name(person, match.group(1))
+            ),
+            None,
+        )
+        blob = blob[own_at.start() : later.start() if later else len(blob)].strip(" ·|-–,|")
+    elif starts and starts[0].start() > 0 and not _own_name(person, starts[0].group(1)):
+        blob = blob[: starts[0].start()].strip(" ·|-–,|")
+
+    for match in _VIEW_PROFILE.finditer(blob):
+        if not _own_name(person, match.group(1)):
+            blob = blob[: match.start()].strip(" ·|-–,|")
+            break
+
+    # A finished profile card, then someone else's snippet.
+    end = _PROFILE_END.search(blob)
+    if end and blob[end.end() :].strip(" ·|-–,|."):
+        tail = blob[end.end() :]
+        own_tail = bool(person) and normalize_name(person).split()[:1] and re.search(
+            rf"(?i)\b{re.escape(normalize_name(person).split()[0])}\b",
+            tail,
+        )
+        if not own_tail:
+            blob = blob[: end.end()].strip(" ·|-–,|")
+
+    # Concatenated snippets are separated by an ellipsis and a new opening.
+    # Keep the first opening: that is the profile this result belongs to.
+    if len(starts) > 1 or _NEW_SNIPPET.search(blob):
+        cut = _NEW_SNIPPET.search(blob)
+        if cut and cut.start() > 24:
+            blob = blob[: cut.start()].strip(" ·|-–,|")
     return blob
 
 
@@ -112,8 +187,29 @@ def _locations_compatible(left: str, right: str) -> bool:
     return False
 
 
-def _pick_role(current: str, incoming: str) -> str:
+def _seniority_rank(role: str) -> int:
+    head = (role or "").split(" ", 1)[0].lower()
+    return {"junior": 1, "associate": 1, "senior": 3, "lead": 4, "staff": 4, "principal": 5}.get(head, 2)
+
+
+def _pick_role(current: str, incoming: str, *, current_title: str = "", incoming_title: str = "") -> str:
+    """Prefer the role written on the person's own headline."""
     if current and incoming:
+        current_headline = bool(current_title) and current.lower() in current_title.lower()
+        incoming_headline = bool(incoming_title) and incoming.lower() in incoming_title.lower()
+        if current_headline and not incoming_headline:
+            return current
+        if incoming_headline and not current_headline:
+            return incoming
+        if _seniority_rank(incoming) != _seniority_rank(current):
+            return incoming if _seniority_rank(incoming) > _seniority_rank(current) else current
+        specific = ("sdet", "sqa", "sqae", "quality analyst", "quality assurance")
+        current_specific = any(token in current.lower() for token in specific)
+        incoming_specific = any(token in incoming.lower() for token in specific)
+        if incoming_specific and not current_specific:
+            return incoming
+        if current_specific and not incoming_specific:
+            return current
         return current if len(current) >= len(incoming) else incoming
     return current or incoming
 
@@ -187,7 +283,12 @@ def merge_extracted(base: ExtractedCandidate, incoming: ExtractedCandidate) -> E
     incoming_snippet = trim_other_people(incoming.raw_snippet, name)
     base_title = trim_other_people(base.serp_title, name)
     base_snippet = trim_other_people(base.raw_snippet, name)
-    role = _pick_role(base.title, incoming.title)
+    role = _pick_role(
+        base.title,
+        incoming.title,
+        current_title=base_title,
+        incoming_title=incoming_title,
+    )
     company, _strength = _pick_company(
         base.company,
         incoming.company,

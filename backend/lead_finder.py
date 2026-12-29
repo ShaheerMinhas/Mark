@@ -163,6 +163,12 @@ _ROLE_WORDS = {
     "instructor",
     "researcher",
     "fellow",
+    "sqa",
+    "sqae",
+    "sdet",
+    "qa",
+    "jse",
+    "swe",
 }
 
 # High-confidence job titles used before "at <Company>"
@@ -607,6 +613,16 @@ def _clean_company(raw: str, *, name: str = "") -> str:
     words = re.findall(r"[a-z0-9]+", lower)
     if words and all(w in _ROLE_WORDS for w in words):
         return ""
+    if re.fullmatch(r"(?i)(?:sqae|sdet|sqa|qa|jse|swe)", company.strip()):
+        return ""
+    if re.fullmatch(
+        r"(?i)(?:manual|automation|automated)?\s*(?:testing|test automation|quality assurance)",
+        company.strip(),
+    ):
+        return ""
+    # A truncated headline ("| Software ...") is not an employer.
+    if re.fullmatch(r"(?i)(?:sr\.?|senior|junior)?\s*(?:software|quality|assurance|engineer|developer)", company.strip()):
+        return ""
     if re.search(r"\b(who|which|where|that|with|from|about|looking|based)\b", lower):
         return ""
     # _FOREIGN_ONLY includes "lahore"/"pakistan" for US-only marketing searches;
@@ -689,11 +705,19 @@ def _role_from_snippet(body: str) -> str:
         return ""
     # Prefer a full role phrase. ``_JOB_TITLE_RE`` can match the bare word
     # "Engineer" inside "Software Quality Assurance Engineer".
+    sdet = re.search(
+        r"(?i)\b(?:sdet|software\s+development\s+engineer\s+in\s+test|"
+        r"software\s+developer\s+in\s+test)\b",
+        body,
+    )
+    if sdet:
+        return "SDET" if sdet.group(0).lower() == "sdet" else _clean_role(sdet.group(0))
     phrase = re.search(
         r"(?i)\b((?:senior|junior|lead|principal|staff)\s+)?"
         r"((?:software|java|python|backend|front[\s-]?end|full[\s-]?stack)\s+)?"
-        r"(?:quality assurance(?:\s*\(sqa\))?|sqa|qa)?\s*"
-        r"(?:engineer|developer|sdet)\b",
+        r"(?:development\s+)?"
+        r"(?:quality assurance(?:\s*\(sqa\))?|quality analyst|sqae|sqa|qa)?\s*"
+        r"(?:engineer(?:\s+in\s+test)?|developer|analyst|sdet)\b",
         body,
     )
     if phrase:
@@ -744,6 +768,11 @@ def _parse_linkedin_title(title: str, body: str = "") -> tuple[str, str, str]:
         company = _clean_company(dash_parts[1], name=name) if not _looks_like_location(dash_parts[1]) else ""
         rest = ""
     segs = [part.strip() for part in re.split(r"\s*[|·]\s*", rest) if part.strip()] if rest else []
+    from backend.services.discovery.merge import looks_like_certification
+
+    segs = [part for part in segs if not looks_like_certification(part)]
+    if segs:
+        rest = " | ".join(segs)
     if len(segs) >= 2:
         head, tail = segs[0], segs[1]
         left, right = _split_role_at_company(head)
@@ -1406,7 +1435,9 @@ def location_verdict(
         home_country = _mentions(field, home)
         if home_country and re.fullmatch(rf"(?i){re.escape(home_country)}", field.strip(" ,.")):
             return "match"
-    text = evidence or ""
+    from backend.services.discovery.serp_fields import without_event_places
+
+    text = without_event_places(evidence or "")
     for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
         if len(token) >= 3:
             text = re.sub(rf"(?i)(?<![a-zà-ÿ]){re.escape(token)}(?![a-zà-ÿ])", " ", text)
