@@ -77,6 +77,12 @@ def is_usable_company(name: str) -> bool:
         return False
     if cleaned.lower() in _NOT_A_SHORT_COMPANY:
         return False
+    if re.search(r"(?i)\b(certification|certificate|istqb)\b", cleaned) and not re.search(
+        r"(?i)\b(llc|ltd|inc|limited|plc|gmbh)\b", cleaned
+    ):
+        return False
+    if re.search(r"(?i)\bcertified\s*$", cleaned):
+        return False
     if cleaned.lower() in _GENERIC:
         return False
     if re.search(r"(?i)^(award-winning|building|helping|i revenue|& |host of|accelerating)\b", cleaned):

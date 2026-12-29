@@ -15,7 +15,8 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from backend.services.discovery.extract import extract_candidates
+from backend.services.discovery.extract import ExtractedCandidate, extract_candidates
+from backend.services.discovery.merge import merge_extracted
 from backend.services.discovery.qualify import Criteria, _evaluate
 from backend.services.discovery.queries import build_query_plan
 from backend.services.global_cache.normalize import country_code
@@ -61,6 +62,8 @@ def discover_people(
     criteria = Criteria(prompt, filters)
     found: list[int] = []
     seen = set(exclude_ids)
+    merged: dict[str, ExtractedCandidate] = {}
+    qualified_keys: dict[str, int] = {}
     queries_run = 0
     stopped_early = False
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mark-api-search")
@@ -86,22 +89,32 @@ def discover_people(
             if response is None or response.outcome not in {SearchOutcome.OK, SearchOutcome.EMPTY}:
                 continue
             for candidate in extract_candidates(response.hits or []):
-                if len(found) >= want or time.monotonic() >= deadline:
-                    if len(found) < want and time.monotonic() >= deadline:
+                if time.monotonic() >= deadline:
+                    if len(found) < want:
                         stopped_early = True
                     break
+                key = candidate.identity_key
+                merged[key] = merge_extracted(merged[key], candidate) if key in merged else candidate
+                current = merged[key]
                 try:
-                    qualified, _reason, _matched = _evaluate(candidate, criteria)
+                    qualified, _reason, _matched = _evaluate(current, criteria)
                 except Exception:
                     logger.info("public api qualification failed", exc_info=True)
                     continue
                 if not qualified:
+                    person_id = qualified_keys.pop(key, None)
+                    if person_id is not None and person_id in found:
+                        found.remove(person_id)
                     continue
-                person_id = _store_candidate(db, candidate, filters)
+                person_id = _store_candidate(db, current, filters)
                 if person_id is None or person_id in seen:
                     continue
-                seen.add(person_id)
-                found.append(person_id)
+                if person_id not in found:
+                    seen.add(person_id)
+                    found.append(person_id)
+                qualified_keys[key] = person_id
+            if len(found) >= want:
+                break
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
     if len(found) < want and time.monotonic() >= deadline:

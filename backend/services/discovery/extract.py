@@ -44,7 +44,13 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
 
     serp_title = hit.get("title") or ""
     body = hit.get("body") or hit.get("snippet") or ""
+    from backend.services.discovery.merge import trim_other_people
+
     name, role, company = _parse_linkedin_title(serp_title, body)
+    if name:
+        serp_title = trim_other_people(serp_title, name) or serp_title
+        body = trim_other_people(body, name) or body
+        name, role, company = _parse_linkedin_title(serp_title, body)
     if not name:
         return None
     # Title parsers occasionally stash the job title in ``company`` when the SERP

@@ -9,6 +9,7 @@ short names, and domain filters.
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
 from backend.models import SearchCandidate, SearchJob, SearchJobStatus
 from backend.services.discovery.extract import extract_candidate
@@ -222,8 +223,6 @@ def test_public_api_discovery_keeps_uworx_employees(db, monkeypatch):
 
 
 def test_mcp_search_keeps_uworx_employees(db, user, monkeypatch):
-    from fastapi.testclient import TestClient
-
     from backend.main import app
     from backend.services.public_api.keys import create_api_key
 

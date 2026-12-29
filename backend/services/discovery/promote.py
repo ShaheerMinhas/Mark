@@ -153,6 +153,34 @@ def promote_qualified(db: Session, job: SearchJob) -> int:
                 search_id=job.id,
             )
 
+    _retract_rejected_leads(db, job)
     return (
         db.query(LeadRecord).filter(LeadRecord.search_job_id == job.id).count()
     )
+
+
+def _retract_rejected_leads(db: Session, job: SearchJob) -> None:
+    """Drop a lead if a later hit showed the person no longer qualifies."""
+    rejected_ids = {
+        candidate_id
+        for (candidate_id,) in db.query(SearchCandidate.id)
+        .filter(
+            SearchCandidate.search_job_id == job.id,
+            SearchCandidate.status == CandidateStatus.REJECTED.value,
+        )
+        .all()
+    }
+    if not rejected_ids:
+        return
+    stale = (
+        db.query(LeadRecord)
+        .filter(
+            LeadRecord.search_job_id == job.id,
+            LeadRecord.candidate_id.in_(rejected_ids),
+        )
+        .all()
+    )
+    for lead in stale:
+        db.delete(lead)
+    if stale:
+        db.commit()

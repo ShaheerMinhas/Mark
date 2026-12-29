@@ -576,6 +576,10 @@ def _clean_company(raw: str, *, name: str = "") -> str:
         return ""
     if _looks_like_location(company) or _looks_like_skill(company) or _place_dominated(company):
         return ""
+    from backend.services.discovery.merge import looks_like_certification
+
+    if looks_like_certification(company):
+        return ""
     if len(company) < 2 or len(company) > 80:
         return ""
     lower = company.lower()
@@ -666,8 +670,7 @@ def _company_from_snippet(body: str, *, name: str = "") -> str:
         r"([A-Z][\w&.''\-]*(?:\s+(?:&|and|[A-Z][\w&.''\-]*)){0,4})\s*[·|]\s*(?:Full-?time|Part-?time|Contract)\b",
     ]
     for pat in patterns:
-        match = re.search(pat, body)
-        if match:
+        for match in re.finditer(pat, body):
             cleaned = _clean_company(_trim_company_tail(match.group(1)), name=name)
             if cleaned:
                 return cleaned

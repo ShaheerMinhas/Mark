@@ -169,33 +169,38 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     body = candidate.raw_snippet or ""
     role = candidate.title or ""
     company = candidate.company or ""
-    serp_title = (getattr(candidate, "serp_title", None) or "").strip()
+    from backend.lead_finder import _sanitize_serp_title
+    from backend.services.discovery.merge import LOCATION_CONFLICT, looks_like_certification, trim_other_people
+
+    serp_title = trim_other_people(
+        _sanitize_serp_title(getattr(candidate, "serp_title", None) or ""),
+        person,
+    )
+    body = trim_other_people(body, person) or body
+    if looks_like_certification(company):
+        company = ""
+        candidate.company = None
     if serp_title:
         from backend.lead_finder import _looks_like_skill, _parse_linkedin_title
 
         _parsed_name, parsed_role, parsed_company = _parse_linkedin_title(serp_title, body)
-        if parsed_company and (
-            not company
-            or _looks_like_skill(company)
-            or (
-                criteria.companies
-                and not _mentions_requested_company(criteria.companies, company)
-                and _mentions_requested_company(criteria.companies, parsed_company, serp_title)
-            )
+        if parsed_company and not looks_like_certification(parsed_company) and (
+            not company or _looks_like_skill(company)
         ):
             company = parsed_company
             candidate.company = parsed_company
         if not role and parsed_role:
             role = parsed_role
             candidate.title = parsed_role
-    location, source = fill_unstated_location(
-        location=candidate.location or "",
-        company=company,
-        requested=criteria.location,
-    )
-    if location:
-        candidate.location = location
-        candidate.location_source = source or candidate.location_source or LOCATION_STATED
+    if getattr(candidate, "location_source", None) != LOCATION_CONFLICT:
+        location, source = fill_unstated_location(
+            location=candidate.location or "",
+            company=company,
+            requested=criteria.location,
+        )
+        if location:
+            candidate.location = location
+            candidate.location_source = source or candidate.location_source or LOCATION_STATED
     # Keep the original SERP title. Parsed fields drop the employer when it
     # contains a country tag ("UWorx UK") or when a skill is mistaken for one.
     haystack_title = " ".join(part for part in (serp_title, person, role, company) if part).strip()
@@ -204,7 +209,17 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     matched: dict[str, Any] = {}
 
     # --- Hard gates ---------------------------------------------------------
-    matched["required_terms"] = _hit_matches_terms(haystack_title, body, criteria.required_terms)
+    # A parsed current employer decides the company gate. A past "Experience:
+    # UWorx" line must not qualify someone whose headline names another firm.
+    if criteria.companies and " · " in company:
+        sides = [part.strip() for part in company.split(" · ") if part.strip()]
+        matched["required_terms"] = bool(sides) and all(
+            _mentions_requested_company(criteria.companies, side) for side in sides
+        )
+    elif criteria.companies and company and is_usable_company(company) and not looks_like_certification(company):
+        matched["required_terms"] = _mentions_requested_company(criteria.companies, company)
+    else:
+        matched["required_terms"] = _hit_matches_terms(haystack_title, body, criteria.required_terms)
     if not matched["required_terms"]:
         return False, RejectionReason.MISSING_TERMS, matched
 
@@ -213,6 +228,11 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     )
     if not matched["job_title"]:
         return False, RejectionReason.TITLE_MISMATCH, matched
+    if not role:
+        recovered = matching_title(f"{serp_title}\n{(body or '')[:280]}", criteria.job_titles)
+        if recovered:
+            role = recovered
+            candidate.title = recovered
     # Which of the user's titles this person answers. Each is checked on its own,
     # so one title's wording never decides another's result.
     matched["matched_title"] = matching_title(
@@ -245,6 +265,9 @@ def _evaluate(candidate: SearchCandidate, criteria: Criteria) -> tuple[bool, str
     field = (candidate.location or "").strip()
     place_requested = bool((criteria.location or "").strip()) or criteria.wants_us
     location_unstated = False
+    if getattr(candidate, "location_source", None) == LOCATION_CONFLICT and place_requested:
+        matched["location_verdict"] = "conflict"
+        return False, RejectionReason.LOCATION_MISMATCH, matched
     if criteria.location.strip() and not criteria.wants_us:
         # Region and country searches: the field decides when it names a place;
         # otherwise the headline/snippet may, and only a clearly different place
