@@ -77,6 +77,7 @@ _QA_WORD_SRC = (
 )
 _SWE_WORD_SRC = (
     r"(?<![a-z0-9])(?:software[\s\-_/.]+(?:development[\s\-_/.]+)?(?:engineer|eng|developer|dev|programmer)s?"
+    r"|(?:java|python|backend|front[\s-]?end|full[\s-]?stack|mobile)[\s\-_/.]+(?:software[\s\-_/.]+)?(?:engineer|developer)s?"
     r"|swe|sde\s*(?:i{1,3}|[123])?)(?![a-z0-9])"
 )
 _QA_WORD = re.compile(_QA_WORD_SRC, re.I)

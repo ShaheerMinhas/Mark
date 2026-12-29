@@ -63,7 +63,7 @@ def trim_other_people(text: str, person: str) -> str:
     blob = re.sub(r"\s+", " ", text or "").strip()
     if not blob:
         return ""
-    linkedin_cut = re.split(r"\|\s*LinkedIn\b", blob, maxsplit=1, flags=re.I)
+    linkedin_cut = re.split(r"\|?\s*LinkedIn(?=\s|[A-ZÀ-ÖØ-Þ]|$)", blob, maxsplit=1, flags=re.I)
     if len(linkedin_cut) == 2 and linkedin_cut[1].strip():
         blob = linkedin_cut[0].strip(" ·|-–,")
     own = normalize_name(person)

@@ -28,7 +28,7 @@ _ENGLISH_LABEL = {
 LOCATION_LABELS = (
     "Location", "Locatie", "Standort", "Localisation", "Localización", "Localizzazione",
     "Località", "Lieu", "Ort", "Ubicación", "Ubicazione", "Based in", "Based",
-    "Plaats", "Sitz",
+    "Plaats", "Sitz", "Sijainti", "الموقع",
 )
 COMPANY_LABELS = (
     "Works For", "Works at", "Ervaring", "Experience", "Erfahrung", "Expérience",
@@ -132,7 +132,19 @@ def location_from_text(text: str) -> str:
     fields = extract_labeled_fields(text)
     if fields.get("location"):
         return normalize_location(fields["location"])
-    return normalize_location(extract_profile_geo(text or ""))
+    geo = normalize_location(extract_profile_geo(text or ""))
+    if geo:
+        return geo
+    match = re.search(
+        r"\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+){0,2})"
+        r"(?:,\s*[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÿ'’.\-]+){0,2})?,\s*"
+        r"(Finland|Sweden|Norway|Denmark|Germany|France|Pakistan|India|Canada|"
+        r"United Kingdom|United States|Netherlands)\b",
+        text or "",
+    )
+    if match:
+        return normalize_location(f"{match.group(1)}, {match.group(2)}")
+    return ""
 
 
 def infer_country_from_company(company: str) -> str:

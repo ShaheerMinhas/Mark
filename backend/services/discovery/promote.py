@@ -115,6 +115,7 @@ def promote_qualified(db: Session, job: SearchJob) -> int:
 
         for candidate in batch:
             if candidate.identity_key in existing_keys:
+                _refresh_lead(db, job, candidate)
                 continue
             from backend.services.discovery_engine.settings import ensure_settings
 
@@ -157,6 +158,30 @@ def promote_qualified(db: Session, job: SearchJob) -> int:
     return (
         db.query(LeadRecord).filter(LeadRecord.search_job_id == job.id).count()
     )
+
+
+def _refresh_lead(db: Session, job: SearchJob, candidate: SearchCandidate) -> None:
+    """Copy later title, employer, and location onto a lead that was saved early."""
+    lead = (
+        db.query(LeadRecord)
+        .filter(
+            LeadRecord.search_job_id == job.id,
+            LeadRecord.identity_key == candidate.identity_key,
+        )
+        .first()
+    )
+    if lead is None:
+        return
+    if candidate.title:
+        lead.work_designation = candidate.title
+    if candidate.company:
+        lead.company_name = candidate.company
+    if candidate.location:
+        lead.personal_location = candidate.location
+        lead.location_source = candidate.location_source or lead.location_source
+    if candidate.raw_snippet:
+        lead.raw_snippet = candidate.raw_snippet
+    lead.relevance_score = float(candidate.relevance_score or lead.relevance_score or 0.0)
 
 
 def _retract_rejected_leads(db: Session, job: SearchJob) -> None:

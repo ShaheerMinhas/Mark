@@ -669,10 +669,17 @@ def _company_from_snippet(body: str, *, name: str = "") -> str:
         r"^([A-Z][^·|\n]{2,50}(?:,?\s+(?:LLC|Inc\.?|Ltd\.?|Corp\.?)))\b",
         r"([A-Z][\w&.''\-]*(?:\s+(?:&|and|[A-Z][\w&.''\-]*)){0,4})\s*[·|]\s*(?:Full-?time|Part-?time|Contract)\b",
     ]
+    last_at = ""
+    for match in re.finditer(r"(?i)\b(?:at|@)\s*([A-Z][^·|\n.]{1,70})", body):
+        cleaned = _clean_company(_trim_company_tail(match.group(1)), name=name)
+        if cleaned and not _looks_like_role(cleaned):
+            last_at = cleaned
+    if last_at:
+        return last_at
     for pat in patterns:
         for match in re.finditer(pat, body):
             cleaned = _clean_company(_trim_company_tail(match.group(1)), name=name)
-            if cleaned:
+            if cleaned and not _looks_like_role(cleaned):
                 return cleaned
     return ""
 
@@ -680,6 +687,19 @@ def _company_from_snippet(body: str, *, name: str = "") -> str:
 def _role_from_snippet(body: str) -> str:
     if not body:
         return ""
+    # Prefer a full role phrase. ``_JOB_TITLE_RE`` can match the bare word
+    # "Engineer" inside "Software Quality Assurance Engineer".
+    phrase = re.search(
+        r"(?i)\b((?:senior|junior|lead|principal|staff)\s+)?"
+        r"((?:software|java|python|backend|front[\s-]?end|full[\s-]?stack)\s+)?"
+        r"(?:quality assurance(?:\s*\(sqa\))?|sqa|qa)?\s*"
+        r"(?:engineer|developer|sdet)\b",
+        body,
+    )
+    if phrase:
+        role = _clean_role(phrase.group(0))
+        if role and role.lower() not in {"engineer", "developer"}:
+            return role
     patterns = [
         rf"(?i)Experience[:\s]+({_JOB_TITLE_RE})",
         rf"(?i)(?:I(?:'m| am) an?|working as (?:an? )?|role of )\s*({_JOB_TITLE_RE})",
@@ -689,7 +709,7 @@ def _role_from_snippet(body: str) -> str:
         match = re.search(pat, body)
         if match:
             role = _clean_role(match.group(1))
-            if role:
+            if role and role.lower() not in {"engineer", "developer"}:
                 return role
     return ""
 
@@ -1111,7 +1131,9 @@ def _hit_matches_titles(title: str, body: str, job_titles: list[str], *, prompt:
             or _has_marketing_cue(_experience_line(body))
             or _has_marketing_cue((body or "")[:280])
         )
-    focus = f"{head}\n{_experience_line(body)}\n{(body or '')[:220]}"
+    # A merged snippet can put the role after the first result's text. Read the
+    # whole snippet for this person, not only the opening characters.
+    focus = f"{title}\n{head}\n{_experience_line(body)}\n{body or ''}"
     from backend.services.discovery.coach_terms import is_coach_search, title_matches_coach
 
     if is_coach_search(titles, prompt):
@@ -1255,6 +1277,7 @@ _OUTSIDE_EXTRA = (
     "los angeles", "san francisco", "chicago", "boston", "seattle", "atlanta", "toronto",
     "vancouver", "sydney", "melbourne", "mumbai", "bangalore", "lagos", "nairobi", "johannesburg",
     "cape town", "sao paulo", "são paulo", "bogota", "manila", "russia", "ukraine", "belarus",
+    "dubai", "دبي", "finland", "oulu",
 )
 
 
@@ -1378,6 +1401,11 @@ def location_verdict(
             return "match"
         if _mentions(field, outside):
             return "conflict"
+        # "Pakistan" for a Lahore search is the city's own country, not a
+        # different place. Leave it unknown rather than rejecting the person.
+        home_country = _mentions(field, home)
+        if home_country and re.fullmatch(rf"(?i){re.escape(home_country)}", field.strip(" ,.")):
+            return "match"
     text = evidence or ""
     for token in re.findall(r"[^\s,.;:|()\-–]+", person or ""):
         if len(token) >= 3:
@@ -1394,6 +1422,11 @@ def location_verdict(
     found_inside = _mentions(text, inside)
     if found_inside and not (field and _mentions(field, outside)):
         return "match"
+    # A snippet that names another country or city, and not the requested place,
+    # is a conflict. "Oulu, Finland" must not pass a Lahore search just because
+    # the location field was left blank.
+    if not found_inside and _mentions(text, outside):
+        return "conflict"
     return "unknown"
 
 

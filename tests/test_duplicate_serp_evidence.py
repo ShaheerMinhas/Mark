@@ -124,7 +124,7 @@ def test_snippet_role_fills_an_empty_headline_title(db, user):
     )
     row = _qualify(db, job)["Nadia Karim"]
     assert row.status == "qualified", (row.rejection_reason, row.title)
-    assert row.title == "SQA"
+    assert row.title in {"SQA", "Software Quality Assurance Engineer"}
 
 
 def test_unknown_role_is_not_accepted_from_the_company_alone(db, user):
@@ -215,6 +215,126 @@ def test_public_api_merges_duplicate_hits(db, monkeypatch):
     person = next(person for person in people if person is not None)
     assert "UWorx" in (person.company_name or "")
     assert "Lahore" in (person.region or person.city or "")
+
+
+def test_merged_snippet_keeps_a_role_stated_after_the_first_result(db, user):
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [extracted("amina-rahman", "Amina Rahman - UWorx Group | LinkedIn", "Connections and activity. " * 20)],
+        query_text="q1",
+    )
+    writer.add_many(
+        [
+            extracted(
+                "amina-rahman",
+                "Amina Rahman - UWorx Group | LinkedIn",
+                "Experienced Software Quality Assurance Engineer at UWorx. Lahore.",
+            )
+        ],
+        query_text="q2",
+    )
+    row = _qualify(db, job)["Amina Rahman"]
+    assert row.status == "qualified", (row.rejection_reason, row.title, row.raw_snippet)
+    assert "Quality Assurance" in (row.title or "") or row.title == "SQA"
+
+
+def test_country_of_the_requested_city_is_not_a_location_conflict(db, user):
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [extracted("hira-malik", "Hira Malik - Software Engineer - UWorx | LinkedIn", "Location: Pakistan")],
+        query_text="q",
+    )
+    row = _qualify(db, job)["Hira Malik"]
+    assert row.status == "qualified", (row.rejection_reason, row.location)
+
+
+def test_a_foreign_city_in_the_snippet_is_rejected(db, user):
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [extracted("sara-ahmed", "Sara Ahmed - Software Engineer - UWorx | LinkedIn", "Location: Oulu, Finland")],
+        query_text="q",
+    )
+    row = _qualify(db, job)["Sara Ahmed"]
+    assert row.status == "rejected"
+    assert row.rejection_reason == "location_mismatch"
+    assert "Oulu" in (row.location or "")
+
+
+def test_prior_employer_open_to_work_is_rejected(db, user):
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [
+            extracted(
+                "bilal-hussain",
+                "Bilal Hussain - Open to work | LinkedIn",
+                "Looking for a new opportunity. Prior role: Software Engineer at UWorx Group. Lahore.",
+            )
+        ],
+        query_text="q",
+    )
+    row = _qualify(db, job)["Bilal Hussain"]
+    assert row.status == "rejected"
+    assert row.rejection_reason == "missing_required_terms"
+
+
+def test_later_location_updates_the_saved_lead(db, user):
+    from backend.models import LeadRecord
+    from backend.services.discovery.promote import promote_qualified
+
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [extracted("omar-sheikh", "Omar Sheikh - Software Engineer - UWorx | LinkedIn", "Software Engineer at UWorx.")],
+        query_text="q1",
+    )
+    _qualify(db, job)
+    promote_qualified(db, job)
+    lead = db.query(LeadRecord).filter(LeadRecord.search_job_id == job.id).one()
+    assert not (lead.personal_location or "").strip()
+    writer.add_many(
+        [
+            extracted(
+                "omar-sheikh",
+                "Omar Sheikh - Software Engineer - UWorx | LinkedIn",
+                "Software Engineer at UWorx. Location: Lahore",
+            )
+        ],
+        query_text="q2",
+    )
+    _qualify(db, job)
+    promote_qualified(db, job)
+    db.refresh(lead)
+    assert "Lahore" in (lead.personal_location or "")
+
+
+def test_a_later_current_employer_is_not_left_blank(db, user):
+    job = _job(db, user)
+    writer = CandidateWriter(db, job.id)
+    writer.add_many(
+        [
+            extracted(
+                "nadia-karim",
+                "Nadia Karim - Lead Software Engineer... | LinkedIn",
+                "Senior Software Engineer at Flooid / UWorx Services. Lead Software Engineer at Northwind Labs.",
+            )
+        ],
+        query_text="q",
+    )
+    row = _qualify(db, job)["Nadia Karim"]
+    assert row.status == "rejected"
+    assert row.rejection_reason == "missing_required_terms"
+    assert "Northwind" in (row.company or "")
+
+
+def test_java_backend_engineer_matches_software_engineer():
+    from backend.services.discovery.titles import title_matches
+
+    assert title_matches("Java Backend Engineer", "Software Engineer")
+    assert not title_matches("Java Backend Engineer", "SQA")
 
 
 def test_mcp_search_merges_duplicate_hits(db, user, monkeypatch):

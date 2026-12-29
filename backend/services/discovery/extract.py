@@ -74,7 +74,11 @@ def extract_candidate(hit: dict[str, Any]) -> ExtractedCandidate | None:
             or _company_from_snippet(body, name=name)
             or ""
         ).strip()
+    body = trim_other_people(body, name) or body
+    serp_title = trim_other_people(serp_title, name) or serp_title
     location = location_from_text(hit.get("location") or "") or location_from_text(body)
+    if location and name and location.lower().startswith(name.lower()):
+        location = location[len(name):].strip(" .,")
     if company and _looks_like_location(company):
         if not location:
             location = company
